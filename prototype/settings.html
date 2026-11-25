@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenGarage HomeKit Firmware</title>
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#182b3b;font:16px/1.45 system-ui,sans-serif}main{max-width:580px;margin:auto;padding:20px 14px}header{padding:14px 2px}h1{font-size:1.65rem;margin:0}h2,summary{font-weight:650;font-size:1.1rem;margin:0 0 12px}p{margin:4px 0;color:#4b6070}section,form,details{background:white;border:1px solid #cbd6df;border-radius:10px;padding:16px;margin-bottom:12px}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}dd{margin:0;font-weight:600;text-align:right}label{display:block;margin:12px 0}input,select,button{font:inherit}select,input[type=text],input[type=number],input[type=password]{display:block;width:100%;margin-top:4px;padding:8px;border:1px solid #879ca9;border-radius:5px;background:white;color:inherit}input[type=range]{width:100%;display:block}button{background:#126696;color:white;border:0;border-radius:6px;padding:10px 18px}summary{cursor:pointer;margin:0}output{display:block;margin-top:6px;color:#365263}output:empty{display:none}
+#keyField{margin:12px 0}#keyField label{margin:0}.key-input{position:relative}.key-input input{padding-right:44px}.key-input button{position:absolute;right:0;top:0;bottom:0;width:44px;padding:0;background:transparent;color:#365263;font-size:1.4rem}
+#keyError,.warning{color:#ae2025;font-weight:600}#deviceKey[aria-invalid=true]{border:2px solid #ae2025}
+.maintenance-actions{display:flex;flex-wrap:wrap;gap:8px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #cbd6df}.tabs button{border-radius:6px 6px 0 0;background:transparent;color:#365263}.tabs [aria-selected=true]{background:#126696;color:white}
+.live-readings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.live-readings div{display:block;padding:0}.live-readings dt,.live-readings dd{display:inline;text-align:left}.live-readings dt{color:#4b6070;margin-right:.3em}.live-readings dd{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media(max-width:540px){.live-readings dt,.live-readings dd{display:block}.live-readings dt{font-size:.875rem}}
+#controls{border-top:1px solid #cbd6df;margin-top:10px;padding-top:12px}
+#doorButton{display:flex;align-items:center;justify-content:center;width:100%;max-width:325px;margin:8px 0 6px;padding:.87em 20px;border:1px solid #2e5680;border-radius:.8em;background:#396b9e;color:white;font:bold 18px Helvetica,Arial,sans-serif;box-shadow:inset 0 1px 0 #ffffff4d,0 1px 3px #0003}
+#doorButton svg{width:24px;height:24px;margin-right:9px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#doorButton[data-state=Closed]{border-color:#106432;background:#15803d}
+#doorButton[data-state=Open]{border-color:#9e2020;background:#c62828}
+#doorButton[data-state=Stopped]{border-color:#b8651b;background:#e67e22}
+#doorButton[data-state=Closing]{border-color:#216694;background:#2980b9}
+#doorButton[data-state=Opening]{border-color:#621882;background:#7b1fa2}
+#doorButton:enabled:hover{filter:brightness(1.08)}
+#doorButton:enabled:active{filter:brightness(.9)}
+#auxControls{display:grid;grid-template-columns:repeat(2,minmax(0,160px));gap:5px}
+.flip{display:inline-block;position:relative;width:100%;height:2.1em;margin:0;vertical-align:middle;cursor:pointer}
+.flip input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.flip .track{position:absolute;inset:0;border:1px solid #bbb;border-radius:1em;overflow:hidden;
+  background:#d6d6d6 linear-gradient(#d0d0d0,#dfdfdf);box-shadow:inset 0 1px 4px rgba(0,0,0,.2)}
+.flip .on,.flip .off{position:absolute;top:0;bottom:0;display:flex;align-items:center;font-weight:bold;white-space:nowrap}
+.flip .on{left:0;right:0;padding:1px 30px 0 0;justify-content:center;color:#fff;text-shadow:0 1px 0 #3373a5;
+  background:#5393c5 linear-gradient(#5393c5,#6facd5);clip-path:inset(0 100% 0 0);transition:clip-path .15s}
+.flip .off{left:0;right:0;padding:1px 0 0 30px;justify-content:center;color:#333}
+.flip .handle{position:absolute;top:50%;left:1px;width:28px;height:28px;margin-top:-14px;border-radius:14px;
+  border:1px solid #f4c63f;background:#fadb4e linear-gradient(#ffefaa,#ffe155);box-shadow:0 1px 3px rgba(0,0,0,.2);
+  transition:left .15s}
+.flip input:checked~.track .on{clip-path:inset(0 0 0 0)}
+.flip input:checked~.track .off{visibility:hidden}
+.flip input:checked~.handle{left:calc(100% - 29px)}
+.flip input:focus-visible~.track{box-shadow:0 0 12px #387bbe}
+.flip input:disabled~.track,.flip input:disabled~.handle{opacity:.3}
+.flip.pending .handle{background:#fadb4e repeating-linear-gradient(45deg,#ffe155 0 4px,#ffefaa 4px 8px)}
+.flip.pending input:disabled~.handle,.flip.pending input:disabled~.track{opacity:1}
+dialog{border:1px solid #879ca9;border-radius:8px}dialog p{margin-bottom:12px}
+#historyTable{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+#historyTable th,#historyTable td{text-align:left;vertical-align:top;padding:3px 8px 3px 0}
+#historyTable th{color:#4b6070;font-weight:600}
+#historyTable :is(th,td):first-child{width:4em}
+#historyTable :is(th,td):last-child{width:1%;white-space:nowrap;text-align:right;padding-right:0}
+#historyTable td span{display:inline-block}
+#image{display:block;max-width:100%;margin-top:4px}
+@media(max-width:440px){.tabs{gap:0;flex-wrap:wrap}.tabs button{flex:1 1 auto;padding:10px 3px;font-size:.9375rem}}
+</style>
+<main>
+<header><h1>OpenGarage HomeKit Firmware</h1></header>
+<section id="keyField" hidden><label for="deviceKey" id="keyLabel">Device key</label><div class="key-input"><input id="deviceKey" aria-describedby="keyError" type="password" autocomplete="current-password"><button id="clearKey" type="button" aria-label="Clear device key" hidden>×</button></div><p id="keyError" role="alert" hidden></p></section>
+<section aria-label="Live readings"><dl class="live-readings">
+<div><dt>Door</dt><dd id="door"></dd></div><div><dt>Distance</dt><dd id="reading"></dd></div><div id="occupancyRow"><dt>Vehicle</dt><dd id="occupancy"></dd></div>
+</dl>
+<div id="controls" hidden>
+<div id="auxControls" hidden>
+<label class="flip"><input id="lightSwitch" type="checkbox" role="switch" aria-label="Opener Light" disabled>
+<span class="track" aria-hidden="true"><span class="on">Light On</span><span class="off">Light Off</span></span><span class="handle"></span></label>
+<label class="flip"><input id="lockSwitch" type="checkbox" role="switch" aria-label="Remote Lock" disabled>
+<span class="track" aria-hidden="true"><span class="on">Lock On</span><span class="off">Lock Off</span></span><span class="handle"></span></label>
+</div>
+<button type="button" id="doorButton" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 10 12 3.5 21.5 10V20.5h-19z"/><path d="M6.5 20.5V12h11v8.5M6.5 15h11M6.5 18h11"/></svg><span id="doorActionLabel">Door unavailable</span></button>
+<output id="actionStatus" role="status"></output></div>
+<dialog id="doorDialog" aria-labelledby="doorPrompt"><p id="doorPrompt">Door stopped. Open or close it?</p>
+<button id="cancelDoor" type="button" autofocus>Cancel</button> <button id="confirmOpen" type="button">Open</button> <button id="confirmClose" type="button">Close</button></dialog>
+</section>
+<form id="settings"><h2>Options</h2>
+<div class="tabs" role="tablist" aria-label="Options">
+<button type="button" id="basicTab" role="tab" aria-controls="basicPanel" aria-selected="true">Basic</button>
+<button type="button" id="networkTab" role="tab" aria-controls="networkPanel" aria-selected="false" tabindex="-1">Network</button>
+<button type="button" id="advancedTab" role="tab" aria-controls="advancedPanel" aria-selected="false" tabindex="-1">Advanced</button>
+<button type="button" id="firmwareTab" role="tab" aria-controls="firmwarePanel" aria-selected="false" tabindex="-1" hidden>Firmware</button>
+</div>
+<div id="basicPanel" role="tabpanel" aria-labelledby="basicTab">
+<label>Security+ Version<select id="mode"><option value="none">None (dry contact)</option><option value="s1">Security+ 1.0</option><option value="s2">Security+ 2.0</option></select></label>
+<label id="panelField" hidden><input type="checkbox" id="disablePanel"> Disable wall-panel emulation</label>
+<button type="button" id="regenerate" hidden>Regenerate opener client ID</button>
+<label>Sensor mounting<select id="mount"><option value="ceiling">Ceiling</option><option value="side">Side</option></select></label>
+<label id="doorField">Door threshold (cm)<input id="doorLimit" type="number" required min="1" max="500"></label>
+<label id="showField"><input id="showVehicle" type="checkbox"> Show vehicle occupancy in Home</label>
+<label id="vehicleField">Vehicle threshold (cm)<input id="vehicleLimit" type="number" required min="1" max="500"></label>
+</div><div id="networkPanel" role="tabpanel" aria-labelledby="networkTab" hidden>
+<label><input type="checkbox" id="staticIP"> Use static IP</label>
+<fieldset id="ipFields" hidden><legend>IPv4 settings</legend>
+<label>IP address<input type="text" id="ip" maxlength="15" required></label>
+<label>Subnet mask<input type="text" id="mask" maxlength="15" required></label>
+<label>Gateway<input type="text" id="gateway" maxlength="15" required></label>
+<label>DNS server<input type="text" id="dns" maxlength="15" required></label>
+</fieldset>
+<label>Hostname<input type="text" id="hostname" maxlength="31" pattern="[a-zA-Z0-9](?:[a-zA-Z0-9\-]*[a-zA-Z0-9])?" title="Use letters, digits, and interior hyphens" autocapitalize="none" spellcheck="false" placeholder="Default"></label>
+<label>HTTP port<input type="number" id="httpPort" min="1" max="65535" required></label>
+<label>Wi-Fi AP selection<select id="apSelection"><option value="automatic">Automatic</option><option value="off">Off</option></select></label>
+<label><input type="checkbox" id="wifi11g"> 802.11g compatibility mode</label>
+<label>NTP server<input type="text" id="ntp" maxlength="63" placeholder="Automatic" pattern="[a-zA-Z0-9](?:[a-zA-Z0-9\-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9\-]*[a-zA-Z0-9])?)*" title="Enter a server hostname or IPv4 address" autocapitalize="none" spellcheck="false"></label>
+</div><div id="advancedPanel" role="tabpanel" aria-labelledby="advancedTab" hidden>
+<label>Sensor filter<select id="filter"><option value="consensus">Consensus</option><option value="median">Median</option></select></label>
+<label id="marginField">Consensus margin (cm)<input id="margin" type="number" required min="0" max="100"></label>
+<div class="maintenance-actions">
+<button type="button" id="reboot" hidden>Reboot</button>
+<button type="button" id="resetWifi" hidden>Reset Wi-Fi</button>
+<button type="button" id="showPair" hidden>Add to Apple Home</button>
+<button type="button" id="resetPair" hidden>Reset Apple Home pairing</button>
+</div>
+<output id="maintenanceResult" role="status"></output>
+<div id="pairSection" hidden><div id="pairData"></div><p id="pairError" role="alert" class="warning"></p></div>
+<output id="resetResult" role="status"></output>
+<div id="keyOptions" hidden>
+<label><input type="checkbox" id="changeKey"> Change device key</label>
+<div id="replacementFields" hidden>
+<label>New device key<input type="password" id="newKey" form="keyChange" autocomplete="new-password"></label>
+<label>Confirm new key<input type="password" id="confirmKey" form="keyChange" autocomplete="new-password"></label>
+</div></div>
+</div>
+<div id="firmwarePanel" role="tabpanel" aria-labelledby="firmwareTab" hidden>
+<label>Firmware file<input id="image" type="file" form="firmwareUpload" accept=".bin"></label>
+</div>
+<div id="settingsActions"><button type="submit">Apply</button> <button type="submit" form="keyChange" id="saveKey" hidden>Save key</button>
+<output id="message" role="status"></output><output id="changeResult" role="status"></output></div>
+<div id="firmwareActions" hidden><button id="install" type="submit" form="firmwareUpload">Update firmware</button><output id="progress" role="status"></output></div></form>
+<form id="firmwareUpload" hidden></form>
+<form id="keyChange" hidden></form>
+<details id="history" hidden><summary>Logs</summary>
+<button type="button" id="clearLog">Clear Log</button>
+<p id="historyStatus" role="status"></p><table id="historyTable" aria-label="Logs" hidden><thead><tr><th scope="col">Door</th><th scope="col">Time</th><th scope="col">Distance</th></tr></thead><tbody id="events"></tbody></table></details>
+<section><h2>Diagnostics</h2><dl><div><dt>Clock</dt><dd id="clock"></dd></div><div><dt>HomeKit pairing</dt><dd id="pairing">Paired (simulated)</dd></div><div><dt>Door status source</dt><dd id="source"></dd></div><div><dt>Source status</dt><dd id="fresh"></dd></div><div id="panelStatusRow" hidden><dt>Panel emulation</dt><dd id="panelStatus"></dd></div></dl></section>
+<details id="simulation"><summary>Simulate readings</summary>
+<label>Sensor distance (cm)<input id="distance" type="range" min="1" max="500" value="110"></label>
+<label id="busField">Opener report<select id="bus"><option>Closed</option><option>Opening</option><option>Open</option><option>Closing</option><option>Stopped</option></select></label>
+<label><input type="checkbox" id="stale"> Door status is stale</label></details>
+</main>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const live = location.pathname === '/' && location.protocol === 'http:';
+const storageKey = live ? 'og.homekit.sensor.preview.v1' : 'og.homekit.settings.prototype.v1';
+let sample;
+let saved = {mode:'none', mount:'ceiling', doorLimit:50, vehicleLimit:150, showVehicle:true, filter:"consensus", margin:10, ntp:"", hostname:"", httpPort:80, apSelection:"automatic", wifi11g:false, staticIP:false, ip:"", mask:"", gateway:"", dns:""};
+try {
+  const record = !live && JSON.parse(localStorage.getItem(storageKey));
+  if (record && ['none','s1','s2'].includes(record.mode) && ['ceiling','side'].includes(record.mount)
+      && [record.doorLimit,record.vehicleLimit].every(n => Number.isInteger(n) && n >= 1 && n <= 500)
+      && typeof record.showVehicle === 'boolean') saved = {...saved,...record};
+} catch {}
+if (live) {
+  saved.mode = 'none';
+  el('mode').disabled = true;
+  el('simulation').hidden = true;
+  el('keyField').hidden = false;
+  const keyInput = el('deviceKey');
+
+  try { keyInput.value = localStorage.getItem('og_dkey') || ''; } catch {}
+  function syncClearButton() {
+    el('clearKey').hidden = !keyInput.value;
+  }
+  function clearKey() {
+    showKeyError('');
+    keyInput.value = '';
+    try { localStorage.removeItem('og_dkey'); } catch {}
+    syncClearButton();
+    el('message').classList.remove('warning'); el('message').value = 'Cleared saved key.';
+  }
+  keyInput.oninput = () => { showKeyError(''); if (keyInput.value) syncClearButton(); else clearKey(); };
+  el('clearKey').onclick = () => { clearKey(); keyInput.focus(); };
+  syncClearButton();
+  el('keyField').inert = el('settings').inert = true;
+}
+for (const key of ['mode','mount','doorLimit','vehicleLimit','filter','margin','ntp','hostname','httpPort','apSelection','ip','mask','gateway','dns']) el(key).value = saved[key];
+el('wifi11g').checked = saved.wifi11g; el('staticIP').checked = saved.staticIP;
+el('showVehicle').checked = saved.showVehicle;
+let lastVehicle;
+function field(row, input, visible) {
+  el(row).hidden = !visible;
+  el(input).disabled = !visible;
+}
+function edit() {
+  el('ipFields').hidden = el('ipFields').disabled = !el('staticIP').checked;
+  field('marginField','margin',el('filter').value === 'consensus');
+  const ceiling = el('mount').value === 'ceiling';
+  el('panelField').hidden=el('mode').value!=='s1';
+  el('regenerate').hidden = !live || !saved.selectable || el('mode').value !== 's2';
+  el('regenerate').disabled = saved.mode !== 's2';
+  field('doorField','doorLimit',el('mode').value === 'none');
+  field('showField','showVehicle',ceiling);
+  field('vehicleField','vehicleLimit',ceiling && el('showVehicle').checked);
+}
+let actionPending, pollSequence = 0, lastSample, lastSampleAt = 0;
+const lastReportedSwitch = {};
+function actionMessage(text, error = false) {
+  el('actionStatus').classList.toggle('warning', error);
+  el('actionStatus').value = text;
+}
+function renderControls() {
+  if (sample?.stamp) el('controls').hidden = false;
+  const busy = !sample?.stamp || sample.busy || Boolean(actionPending);
+  const state = sample?.valid ? sample.door : null;
+  const doorButton = el('doorButton');
+  doorButton.dataset.state = state || '';
+  doorButton.disabled = busy || !(state === 'Closed' || state === 'Open' || (state === 'Stopped' && saved.mode === 's2'));
+  el('doorActionLabel').textContent = ({Closed:'Open Door', Open:'Close Door', Opening:'Door Opening',
+    Closing:'Door Closing', Stopped:'Door Stopped'})[state] || 'Door unavailable';
+  const dialog = el('doorDialog');
+  if (dialog.open && (doorButton.disabled || dialog.dataset.origin !== state)) {
+    dialog.close();
+    actionMessage('Door state changed. Check the reported state.', true);
+  }
+  el('auxControls').hidden = saved.mode === 'none';
+  for (const name of ['light','lock']) {
+    const button = el(name + 'Switch'), value = sample?.[name];
+    const known = typeof value === 'boolean';
+    if (known) lastReportedSwitch[name] = value;
+    const pending = actionPending?.name === name;
+    button.disabled = busy || !known || state === 'Opening' || state === 'Closing';
+    button.checked = pending ? actionPending.value : lastReportedSwitch[name] === true;
+    button.indeterminate = !pending && lastReportedSwitch[name] === undefined;
+    const label = button.parentElement;
+    label.classList.toggle('pending', pending);
+    label.title = known ? '' : 'Status unavailable';
+    label.querySelector('.off').textContent = (name === 'light' ? 'Light' : 'Lock') + (button.indeterminate ? ' —' : ' Off');
+  }
+}
+function checkAction(seq) {
+  const cmd = actionPending;
+  if (!cmd || cmd.after === undefined || seq <= cmd.after) return;
+  if (sample) {
+    const observed = cmd.name === 'door'
+      ? sample.valid && (cmd.value === 'open' ? ['Open','Opening'] : ['Closed','Closing']).includes(sample.door)
+      : sample[cmd.name] === cmd.value;
+    if (observed) {
+      actionMessage(''); actionPending = null; return;
+    }
+  }
+  if ((sample && !sample.busy) || Date.now() >= cmd.until) {
+    actionMessage('Command not confirmed. Check the reported state.', true);
+    actionPending = null;
+  }
+}
+async function sendAction(name, value, origin) {
+  const button = el(name === 'door' ? 'doorButton' : name + 'Switch');
+  if (button.disabled || !sample?.stamp) return;
+  const key = el('deviceKey').value;
+  const action = name === 'door' ? value : name + (value ? '-on' : '-off');
+  actionPending = {name, value};
+  renderControls();
+  showKeyError('');
+  actionMessage('Sending…');
+  let posted = false;
+  try {
+    let stamp = sample.stamp;
+    if (name === 'door') {
+      // The native confirmation pauses polling. Verify the original position
+      // again before using a fresh command stamp.
+      const status = await fetch('/readings', {cache:'no-store', signal:AbortSignal.timeout(2500)});
+      if (!status.ok) throw Error('Could not verify the door state.');
+      const reading = await status.json();
+      if (!reading.valid || !reading.stamp || reading.busy || reading.door !== origin)
+        throw Error('Door state changed. Check the reported state.');
+      stamp = reading.stamp;
+    }
+    posted = true;
+    const r = await fetch('/control', {method:'POST', headers:{'X-Device-Key':key},
+      body:new URLSearchParams({action, stamp}), signal:AbortSignal.timeout(3500)});
+    if (r.status !== 202) {
+      if (r.status === 403) {
+        showKeyError(key ? 'Incorrect device key.' : 'Enter the device key.');
+        el('deviceKey').focus();
+      }
+      if (r.status === 409) throw Error((await r.text()) || 'Command refused in the current state.');
+      throw Error(({403:'Device key required or incorrect.',408:'Status changed or expired. Check it and try again.',
+        503:'Opener feedback unavailable.'})[r.status] || 'Command refused.');
+    }
+    if (key === el('deviceKey').value) {
+      try { localStorage.setItem('og_dkey', key); } catch {}
+    }
+    actionPending.after = pollSequence;
+    actionPending.until = Date.now() + (saved.mode === 'none' ? 39000 : 15000);
+    actionMessage('Waiting for opener confirmation…');
+  } catch (error) {
+    actionPending = null;
+    const uncertain = error.name === 'TimeoutError' || error instanceof TypeError;
+    if (uncertain) sample = undefined;
+    const message = posted ? 'Reply lost. Check the reported state before trying again.' : 'Could not verify the door state. No command sent.';
+    actionMessage(uncertain ? message : error.message, true);
+  }
+  renderControls();
+}
+for (const name of ['light','lock']) {
+  el(name + 'Switch').onchange = event => sendAction(name, event.target.checked);
+}
+el('doorButton').onclick = () => {
+  const state = sample.door;
+  const dialog = el('doorDialog');
+  if (state === 'Stopped') {
+    dialog.dataset.origin = state;
+    dialog.showModal();
+  } else {
+    confirmMovement(state === 'Closed' ? 'open' : 'close', state);
+  }
+};
+function confirmMovement(direction, origin) {
+  if (confirm('The door will start moving. Are you sure?'))
+    sendAction('door', direction, origin);
+}
+function chooseDirection(direction) {
+  const dialog = el('doorDialog');
+  if (!dialog.open) return;
+  dialog.close();
+  if (!el('doorButton').disabled && sample?.door === 'Stopped')
+    confirmMovement(direction, 'Stopped');
+}
+el('confirmOpen').onclick = () => chooseDirection('open');
+el('confirmClose').onclick = () => chooseDirection('close');
+el('cancelDoor').onclick = () => el('doorDialog').close();
+function render() {
+  renderControls();
+  const dry = saved.mode === 'none';
+  const distance = live ? sample?.distance_cm : Number(el('distance').value);
+  const ceiling = saved.mount === 'ceiling';
+  const stale = live ? !sample?.valid : el('stale').checked;
+  const sensedOpen = (distance <= saved.doorLimit) === ceiling;
+  const door = stale ? 'Unknown' : live ? sample.door : dry ? (sensedOpen ? 'Open' : 'Closed') : el('bus').value;
+  const vehicleEnabled = ceiling && saved.showVehicle;
+  // A failed status request is not a sensor fault. Show the last reply,
+  // marked as not refreshed, for up to 30 s before giving up on it.
+  const unreachable = live && !sample && lastSample && Date.now() - lastSampleAt < 30000;
+  const shown = unreachable ? lastSample : sample;
+  field('busField','bus',!dry);
+  el('reading').textContent = stale && dry ? 'Last sample · ' + distance + ' cm' : distance + ' cm';
+  const refreshNote = unreachable ? ' · not refreshed' : '';
+  el('clock').textContent = (live && shown?.utc ? new Date(shown.utc*1000).toLocaleString() : 'Time unknown') + refreshNote;
+  if (live) {
+    const held = shown?.distanceValid && shown.distanceAge_ms >= 3000 ? ' (' + Math.round(shown.distanceAge_ms/1000) + ' s ago)' : '';
+    el('reading').textContent = (shown?.distanceValid ? shown.distance_cm + ' cm' + held : 'Unavailable') +
+      (unreachable ? ' · not refreshed' : '');
+    el('resetPair').hidden = !(sample?.paired || sample?.pairingError);
+    el('showPair').hidden = el('pairSection').hidden = !sample || sample.paired || sample.pairingError;
+    if(el('pairSection').hidden) el('pairData').replaceChildren();
+    el('pairing').textContent = (shown?.pairingError ? 'Pairing data unreadable. Use Reset Apple Home pairing in Advanced.' : shown ? (shown.paired ? 'Paired' : 'Unpaired') : 'Unknown') + refreshNote;
+  }
+  el('door').textContent = unreachable ? (lastSample.door ?? 'Unknown') + ' · not refreshed' : door;
+
+  el('source').textContent = dry ? 'Distance sensor' : saved.mode === 's1' ? 'Security+ 1.0' : 'Security+ 2.0';
+  el('panelStatusRow').hidden = !live || saved.mode !== 's1';
+  el('panelStatus').textContent = sample?.panelStatus || 'Unknown';
+  el('fresh').textContent = unreachable ? 'Controller not responding' : stale ? 'Stale' : 'Current';
+  el('occupancyRow').hidden = !vehicleEnabled;
+  if (live) lastVehicle = shown ? ['Absent','Present'][shown.vehicle] : undefined;
+  else if (vehicleEnabled && (!dry || door === 'Closed')) lastVehicle = distance <= saved.vehicleLimit ? 'Present' : 'Absent';
+  el('occupancy').textContent = lastVehicle ? lastVehicle + (dry && door !== 'Closed' ? ' (last known)' : '') : 'Unknown';
+}
+el('settings').oninput = event => { if (event.target === el('deviceKey') || event.target.form === el('firmwareUpload') || event.target.closest('#keyOptions')) return; edit(); el('message').classList.remove('warning'); el('message').value = 'Click Apply to save changes'; };
+function showKeyError(text) {
+  el('keyError').hidden = !text;
+  el('keyError').textContent = text;
+  el('deviceKey').setAttribute('aria-invalid', String(Boolean(text)));
+}
+el('keyOptions').hidden = !live;
+function syncKeyFields() {
+  const changing = el('changeKey').checked && !el('advancedPanel').hidden;
+  el('replacementFields').hidden = el('saveKey').hidden = !changing;
+  el('keyLabel').textContent = changing ? 'Current device key' : 'Device key';
+  const firmware = !el('firmwarePanel').hidden;
+  el('settingsActions').hidden = firmware;
+  el('firmwareActions').hidden = !firmware;
+
+}
+el('changeKey').onchange = () => {
+  syncKeyFields();
+  el('newKey').value = el('confirmKey').value = el('changeResult').value = '';
+};
+const tabs = Array.from(document.querySelectorAll('[role=tab]'));
+function selectTab(selected) {
+  for (const tab of tabs) {
+    const active = tab === selected;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    el(tab.getAttribute('aria-controls')).hidden = !active;
+  }
+  syncKeyFields();
+}
+for (const tab of tabs) {
+  tab.onclick = () => selectTab(tab);
+  tab.onkeydown = event => {
+    const visible = tabs.filter(t => !t.hidden);
+    let next;
+    if (event.key === 'Home') next = visible[0];
+    else if (event.key === 'End') next = visible[visible.length - 1];
+    else if (['ArrowLeft','ArrowRight'].includes(event.key)) next = visible[(visible.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : visible.length-1)) % visible.length];
+    else return;
+    event.preventDefault();
+    selectTab(next);
+    next.focus();
+  };
+}
+el('settings').addEventListener('invalid', event => {
+  const panel = event.target.closest('[role=tabpanel]');
+  if (panel?.hidden) selectTab(el(panel.getAttribute('aria-labelledby')));
+}, true);
+el('keyChange').onsubmit = async event => {
+  event.preventDefault();
+  if (!el('changeKey').checked) return;
+  const replacement = el('newKey').value;
+  const result = el('changeResult');
+  result.classList.remove('warning');
+  result.value = '';
+  showKeyError('');
+  if (replacement !== el('confirmKey').value) {
+    result.classList.add('warning');
+    result.value = 'The new keys do not match.'; el('confirmKey').focus(); return;
+  }
+  el('keyChange').inert = el('keyField').inert = el('settings').inert = true;
+  try {
+    const response = await fetch('/device-key', {method:'POST',
+      headers:{'X-Device-Key':el('deviceKey').value},
+      body:new URLSearchParams({newKey:replacement}), signal:AbortSignal.timeout(5000)});
+    if (response.status === 403) {
+      showKeyError('Enter the current device key.'); return;
+    }
+    if (response.status === 400) throw Error('Use 10–64 printable ASCII characters with no leading or trailing space.');
+    if (!response.ok) throw Error('Could not save the new key.');
+    el('deviceKey').value = replacement;
+    try { localStorage.setItem('og_dkey', replacement); } catch {}
+    el('clearKey').hidden = false;
+    el('changeKey').checked = false;
+    el('changeKey').onchange();
+    result.value = 'Device key changed.';
+  } catch (err) {
+    result.classList.add('warning');
+    result.value = err.name === 'TimeoutError' || err instanceof TypeError
+      ? 'Reply lost. Try the new key before changing it again.' : err.message;
+  } finally {
+    el('keyChange').inert = el('keyField').inert = el('settings').inert = false;
+    if (!el('keyError').hidden) el('deviceKey').focus();
+  }
+};
+el('httpPort').oninput = () => {
+  el('httpPort').setCustomValidity(Number(el('httpPort').value) === 5556 ? 'Port 5556 is used by Apple Home.' : '');
+};
+el('settings').onsubmit = async event => {
+  event.preventDefault();
+  const next = {disablePanel:el('disablePanel').checked, apSelection:el('apSelection').value, staticIP:el('staticIP').checked, httpPort:Number(el('httpPort').value), hostname:el('hostname').value.trim(), wifi11g:el('wifi11g').checked, ntp:el('ntp').value.trim(), filter:el('filter').value, margin:el('margin').disabled ? saved.margin : Number(el('margin').value), mode:el('mode').value, mount:el('mount').value, showVehicle:el('showVehicle').checked};
+  if (next.staticIP) for (const key of ['ip','mask','gateway','dns']) next[key]=el(key).value.trim();
+  for (const key of ['doorLimit','vehicleLimit']) next[key] = el(key).disabled ? saved[key] : Number(el(key).value);
+  if (Object.keys(next).some(key => next[key] !== saved[key])) lastVehicle = undefined;
+  if (live) {
+    showKeyError('');
+    el('message').classList.remove('warning');
+    el('message').value = '';
+    el('keyField').inert = el('settings').inert = true;
+    try {
+      const response = await fetch('/settings', {method:'POST',
+        headers:{'X-Device-Key':el('deviceKey').value}, signal:AbortSignal.timeout(5000),
+        body:new URLSearchParams({...next, generation:saved.generation})});
+      if (response.status === 403) {
+        showKeyError(el('deviceKey').value ? 'Incorrect device key.' : 'This controller requires a device key.');
+        return;
+      }
+      if (response.status === 400 && next.staticIP) throw Error((await response.text()) || 'Check the settings.');
+      if (!response.ok) throw Error(response.status === 409 ? 'Settings changed elsewhere. Reload the page.' : 'Could not save settings.');
+      const addressChanged = next.staticIP !== saved.staticIP || (next.staticIP &&
+        ['ip','mask','gateway','dns'].some(k=>next[k]!==saved[k]));
+      const portChanged = next.httpPort !== saved.httpPort;
+      const hostnameChanged = next.hostname !== saved.hostname;
+      const protocolChanged=next.mode!==saved.mode || next.disablePanel!==saved.disablePanel;
+      const radioChanged = next.wifi11g !== saved.wifi11g || next.apSelection !== saved.apSelection;
+      saved = await response.json();
+      try { localStorage.setItem('og_dkey', el('deviceKey').value); } catch {}
+      el('clearKey').hidden = !el('deviceKey').value;
+      if (portChanged || hostnameChanged || addressChanged) {
+        const url = new URL('/',location.href);
+        if (hostnameChanged) url.hostname = saved.hostname ? saved.hostname + '.local' : response.headers.get('X-Controller-IP') || location.hostname;
+        if (addressChanged) url.hostname = saved.staticIP ? saved.ip : saved.hostname ? saved.hostname+'.local' : response.headers.get('X-Controller-Host')+'.local';
+        url.port = saved.httpPort === 80 ? '' : String(saved.httpPort);
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.textContent = url.host;
+        el('message').replaceChildren('Restarting. Open ',link,' after restart.');
+      } else if (protocolChanged) { el('message').value='Restarting with the saved opener settings…'; setTimeout(()=>location.reload(),3500); } else el('message').value = radioChanged ? 'Settings saved. Restarting Wi-Fi…' : 'Settings saved.';
+    } catch (err) { el('message').classList.add('warning'); el('message').value = err.message; }
+    finally {
+      el('keyField').inert = el('settings').inert = false;
+      if (!el('keyError').hidden) el('deviceKey').focus();
+    }
+    render();
+    return;
+  }
+  saved = next;
+  for (const key of ['doorLimit','vehicleLimit']) el(key).value = saved[key];
+  try { localStorage.setItem(storageKey,JSON.stringify(saved)); el('message').classList.remove('warning'); el('message').value = 'Saved in this browser.'; }
+  catch { el('message').classList.add('warning'); el('message').value = 'Applied for this visit.'; }
+  render();
+};
+el('simulation').oninput = render;
+let historyTimer, historyLoading = false, historyRevision = 0;
+function scheduleHistory() {
+  clearTimeout(historyTimer);
+  if (el('history').open && !document.hidden && !el('clearLog').disabled)
+    historyTimer = setTimeout(refreshHistory,10000);
+}
+async function refreshHistory() {
+  clearTimeout(historyTimer);
+  if (!el('history').open || document.hidden || historyLoading || el('clearLog').disabled) return;
+  const revision = historyRevision;
+  historyLoading = true;
+  const status = el('historyStatus');
+  try {
+    const response = await fetch('/history',{cache:'no-store',signal:AbortSignal.timeout(5000)});
+    if (!response.ok) throw Error();
+    const {events,writeFailed} = await response.json();
+    if (revision !== historyRevision) return;
+    const items = events.map(([utc,uptime,open,cm]) => {
+      const elapsed = [Math.floor(uptime/3600), Math.floor(uptime/60)%60, uptime%60]
+        .map(n => String(n).padStart(2,'0')).join(':');
+      const date = utc ? new Date(utc*1000) : null;
+      const row = document.createElement('tr');
+      row.insertCell().textContent = open ? 'Open' : 'Closed';
+      const when = row.insertCell();
+      when.append(date ? date.toLocaleDateString() + ' ' : 'Clock unset · ');
+      const time = document.createElement('span');
+      time.textContent = date ? date.toLocaleTimeString() : elapsed + ' after boot';
+      when.append(time);
+      row.insertCell().textContent = cm > 0 ? cm + ' cm' : 'Unavailable';
+      return row;
+    });
+    el('events').replaceChildren(...items);
+    el('historyTable').hidden = !items.length;
+    status.classList.toggle('warning',writeFailed);
+    status.textContent = writeFailed ? 'Could not save the last event.' : items.length ? '' : 'No door changes recorded.';
+  } catch {
+    if (revision !== historyRevision) return;
+    status.classList.add('warning');
+    status.textContent = 'Could not load logs.';
+  } finally {
+    historyLoading = false;
+    scheduleHistory();
+  }
+}
+if (live) {
+  el('history').hidden = false;
+  el('history').ontoggle = refreshHistory;
+  el('clearLog').onclick = async () => {
+    const button = el('clearLog'), status = el('historyStatus');
+    if (button.disabled || !confirm('Clear all log entries?')) return;
+    button.disabled = true;
+    ++historyRevision;
+    clearTimeout(historyTimer);
+    showKeyError('');
+    try {
+      const response = await fetch('/history/clear', {method:'POST',
+        headers:{'X-Device-Key':el('deviceKey').value}, signal:AbortSignal.timeout(5000)});
+      if (response.status === 403) {
+        showKeyError(el('deviceKey').value ? 'Incorrect device key.' : 'Enter the device key.');
+        el('deviceKey').focus();
+        return;
+      }
+      if (!response.ok) throw Error();
+      el('events').replaceChildren();
+      el('historyTable').hidden = true;
+      status.classList.remove('warning');
+      status.textContent = 'No door changes recorded.';
+    } catch {
+      status.classList.add('warning');
+      status.textContent = 'Could not confirm that the log was cleared.';
+    } finally {
+      button.disabled = false;
+      scheduleHistory();
+    }
+  };
+  document.addEventListener('visibilitychange',refreshHistory);
+}
+async function poll() {
+  const seq = ++pollSequence;
+  try {
+    if (saved.generation === undefined) {
+      const settingsResponse = await fetch('/settings',{cache:'no-store',signal:AbortSignal.timeout(3000)});
+      if (!settingsResponse.ok) throw Error();
+      saved = await settingsResponse.json();
+      el('mode').value=saved.mode; el('mode').disabled=!saved.selectable;
+      el('firmwareTab').hidden = !saved.manualUpload;
+      el('reboot').hidden = el('resetWifi').hidden = !saved.manualUpload;
+      el('disablePanel').checked=saved.disablePanel;
+      for (const key of ['mount','doorLimit','vehicleLimit','filter','margin','ntp','hostname','httpPort','apSelection','ip','mask','gateway','dns']) el(key).value = saved[key];
+      el('wifi11g').checked = saved.wifi11g; el('staticIP').checked = saved.staticIP;
+      el('showVehicle').checked = saved.showVehicle;
+      el('keyField').inert = el('settings').inert = false;
+      edit();
+    }
+    const response = await fetch('/readings', {cache:'no-store', signal:AbortSignal.timeout(3000)});
+    if (!response.ok) throw Error();
+    sample = await response.json();
+    lastSample = sample; lastSampleAt = Date.now();
+  } catch { sample = undefined; }
+  checkAction(seq);
+  render();
+  setTimeout(poll, 1000);
+}
+edit();
+render();
+if (live) {
+  const lib=document.createElement('script');lib.src='/pairing.js';document.head.append(lib);
+  el('regenerate').onclick=async()=>{
+    if(!confirm('Generate a new Security+ 2.0 client ID and restart? The opener may need pairing again.'))return;
+    try{
+      const r=await fetch('/opener/identity',{method:'POST',headers:{'X-Device-Key':el('deviceKey').value},body:new URLSearchParams({confirm:'regenerate',previous:saved.openerID})});
+      if(!r.ok)throw Error(r.status===403?'Incorrect device key.':'Could not regenerate the client ID.');
+      el('message').value='Restarting…';setTimeout(()=>location.reload(),3500);
+    }catch(e){el('message').classList.add('warning');el('message').value=e.message}
+  };
+  el('firmwareUpload').onsubmit=async event=>{
+    event.preventDefault();
+    if (el('firmwarePanel').hidden || el('settings').inert) return;
+    const out=el('progress'), file=el('image').files[0];
+    out.classList.remove('warning');
+    if(!file || !file.name.toLowerCase().endsWith('.bin') || file.size<8192 || file.size>0xef000){
+      out.classList.add('warning');out.value='Choose an ESP8266 .bin file up to 956 KiB.';return}
+    if(!confirm('Install '+file.name+' and restart? Switching firmware families changes how you connect.'))return;
+    const headers={'X-Device-Key':el('deviceKey').value};
+    el('keyField').inert=el('settings').inert=true;
+    try{
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      const post=async(url,body)=>{const r=await fetch(url,{method:'POST',headers,body,signal:AbortSignal.timeout(15000)});
+        if(!r.ok)throw Error(r.status===403?'Incorrect key or expired upload.':'Upload refused ('+r.status+').');return r};
+      const token=await (await post('/firmware/start',new URLSearchParams({size:file.size}))).text();
+      for(let n=0;n<bytes.length;n+=4096){out.value='Uploading '+Math.floor(100*n/bytes.length)+'%';
+        await post('/firmware/block?ticket='+token+'&offset='+n,bytes.subarray(n,n+4096))}
+      await post('/firmware/finish',new URLSearchParams({ticket:token}));out.value='Firmware installed. Restarting…';
+    }catch(e){out.classList.add('warning');out.value=e.message}finally{el('keyField').inert=el('settings').inert=false}
+  };
+  async function restartController(wifiSetup) {
+    const prompt = wifiSetup ? 'Leave home Wi-Fi and enter setup? Apple Home will be offline until you finish setup on the OG-HomeKit network. Pairing and settings are kept. The setup network closes after 30 minutes.' : 'Reboot the controller?';
+    if (!confirm(prompt)) return;
+    const result = el('maintenanceResult');
+    result.classList.remove('warning');
+    result.value = '';
+    showKeyError('');
+    el('reboot').disabled = el('resetWifi').disabled = true;
+    try {
+      const response = await fetch(wifiSetup ? '/wifi/reset' : '/reboot', {
+        method:'POST', headers:{'X-Device-Key':el('deviceKey').value},
+        body:new URLSearchParams({confirm:wifiSetup ? 'wifi' : 'reboot'}), signal:AbortSignal.timeout(5000)
+      });
+      if (response.status === 403) { showKeyError('Enter the current device key.'); el('deviceKey').focus(); return; }
+      if (!response.ok) throw Error(response.status === 409 ? 'Controller is busy. Try again later.' : 'Request failed.');
+      result.value = wifiSetup ? 'Join the OG-HomeKit setup Wi-Fi and open 192.168.4.1.' : 'Rebooting…';
+      if (!wifiSetup) setTimeout(()=>location.reload(),5000);
+    } catch (err) {
+      result.classList.add('warning');
+      result.value = err instanceof TypeError || err.name === 'TimeoutError' ? 'Connection interrupted. Check the controller before trying again.' : err.message;
+    } finally { el('reboot').disabled = el('resetWifi').disabled = false; }
+  }
+  el('reboot').onclick=()=>restartController(false);
+  el('resetWifi').onclick=()=>restartController(true);
+  el('resetPair').onclick=async()=>{
+    const button=el('resetPair'), result=el('resetResult');
+    if (!confirm('Remove all Apple Home pairings and generate a new setup code? You will need to add OpenGarage to Apple Home again.')) return;
+    button.disabled=true;
+    result.classList.remove('warning');
+    result.value='';
+    showKeyError('');
+    try {
+      const r=await fetch('/pairing/reset',{method:'POST',headers:{'X-Device-Key':el('deviceKey').value},
+        body:new URLSearchParams({confirm:'reset'}),signal:AbortSignal.timeout(5000)});
+      if(r.status===403){showKeyError('Enter the current device key.');el('deviceKey').focus();return;}
+      if(!r.ok)throw Error(r.status===409?'Pairing status changed. Refresh this page.':'Could not reset pairing.');
+      result.value='Pairing cleared. After restart, remove the old accessory from Apple Home and choose Add to Apple Home in Advanced.';
+    } catch(err) {
+      result.classList.add('warning');
+      result.value=err instanceof TypeError || err.name==='TimeoutError' ? 'Connection interrupted. Check the pairing status after restart.' : err.message;
+    } finally {button.disabled=false;}
+  };
+  el('showPair').onclick=async()=>{
+    el('pairError').textContent='';
+    try{await revealPairing(el('deviceKey').value,el('pairData'));}
+    catch(err){el('pairError').textContent=err.message;el('deviceKey').focus();}
+  };
+  poll();
+}
+</script>
+</html>

@@ -1,0 +1,81 @@
+#pragma once
+static const char setupHtml[] PROGMEM = R"OG(<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenGarage Wi-Fi setup</title><style>[hidden]{display:none!important}*{box-sizing:border-box}body{margin:24px auto;padding:0 16px;max-width:440px;font:16px/1.45 system-ui;color:#182b3b}h1{font-size:1.6rem}label{display:block;margin-top:12px}input,button{font:inherit;padding:10px;border:1px solid #879ca9;border-radius:6px}input{width:100%}button{margin-top:18px;background:#126696;color:white}button:disabled{opacity:.55}.error{color:#ae2025}</style>
+<h1>OpenGarage Wi-Fi setup</h1><p id="time"></p><form id="form"><label>Wi-Fi network<input id="ssid" list="nets" required maxlength="32"></label><datalist id="nets"></datalist><label>Wi-Fi password<input type="password" id="pass" autocomplete="off"></label><label><span id="label">Device key</span><input type="password" id="key" required></label><button type="button" id="dhcp" hidden>Restore DHCP</button><button id="go" disabled>Connect</button></form><p role="status" id="msg"></p>
+<section id="handoff" hidden><h2>Wi-Fi connected</h2>
+<p>After restarting, join your home Wi-Fi and open either address:</p>
+<ul><li><a id="ipLink"></a></li><li><a id="hostLink"></a></li></ul>
+<p>On the homepage, check your settings and choose <strong>Advanced → Add to Apple Home</strong> to pair.</p>
+<label id="finishKeyField" hidden>Device key<input type="password" id="finishKey" autocomplete="current-password"></label>
+<button id="finish" type="button">Finish WiFi Setup</button></section>
+<script>
+const id=x=>document.getElementById(x);
+let submitted=false,existing=false,finishing=false,finished=false;
+function message(text,error=false){id('msg').textContent=text;id('msg').className=error?'error':'';}
+function address(link,host,port){
+ const url='http://'+host+(port===80?'':':'+port)+'/';
+ link.href=url;link.textContent=url;
+}
+async function state(){
+ if(finished)return;
+ if(finishing){setTimeout(state,1000);return;}
+ try{
+  const r=await fetch('/state',{cache:'no-store',signal:AbortSignal.timeout?.(5000)});if(!r.ok)throw Error();
+  const s=await r.json();if(finishing || finished)return;existing=s.existing;
+  id('label').textContent=existing?'Existing device key':'Set device key';
+  id('key').autocomplete=existing?'current-password':'new-password';
+  id('time').textContent='Setup time remaining: '+Math.floor(s.remaining/60)+'m '+s.remaining%60+'s';
+  id('dhcp').hidden=!s.staticIP || !existing;id('dhcp').disabled=s.remaining<60 || s.status==='connecting';
+  const verified=s.status==='verified';
+  if(verified){
+   address(id('ipLink'),s.ip,s.port);address(id('hostLink'),s.hostname+'.local',s.port);
+   if(id('handoff').hidden){
+    id('finishKeyField').hidden=Boolean(id('key').value);
+    message('Ready to restart when you are.');
+   }
+   if(id('msg').textContent.startsWith('Setup network unavailable'))message('Ready to restart when you are.');
+   id('finish').disabled=false;
+  }
+  if(s.status==='saved'){id('finish').disabled=true;message('Restart accepted. Rejoin your home Wi-Fi.');return;}
+  id('form').hidden=verified;id('handoff').hidden=!verified;
+  id('go').disabled=s.remaining<60 || ['connecting','storage'].includes(s.status);
+  if(s.status==='connecting')message('Connecting to Wi-Fi…');
+  if(s.status==='failed' && submitted){message('Could not join Wi-Fi. Check the network and password.',true);submitted=false;}
+  if(s.status==='storage')message('Could not read or save controller settings.',true);
+ }catch{if(finishing || finished)return;id('finish').disabled=true;id('go').disabled=true;message('Setup network unavailable. Reconnect to check its status.',true);}
+ finally{if(!finished)setTimeout(state,1000);}
+}
+async function networks(){try{
+ const r=await fetch('/networks');if(r.status===202){setTimeout(networks,1000);return;}if(!r.ok)return;
+ for(const name of new Set((await r.text()).split('\n').filter(Boolean))){const o=document.createElement('option');o.value=name;id('nets').append(o);}
+}catch{}}
+id('dhcp').onclick=async()=>{
+ try{const r=await fetch('/dhcp',{method:'POST',headers:{'X-Device-Key':id('key').value}});
+ message(r.ok?'DHCP restored. Connect to your Wi-Fi.':r.status===403?'Incorrect device key.':'Could not restore DHCP.',!r.ok);}
+ catch{message('Could not reach setup Wi-Fi.',true);}
+};
+id('finish').onclick=async()=>{
+ if(finishing)return;finishing=true;id('finish').disabled=true;
+ const key=id('finishKeyField').hidden?id('key').value:id('finishKey').value;
+ try{
+  const r=await fetch('/finish',{method:'POST',signal:AbortSignal.timeout?.(5000),headers:{'X-Device-Key':key}});
+  if(r.status===403){
+   id('finishKeyField').hidden=false;id('finishKey').focus();throw Error('Enter the device key to restart.');
+  }
+  if(!r.ok)throw Error(r.status===500?'Could not save Wi-Fi settings. Try again.':'Setup is no longer waiting. Check its status.');
+  finished=true;id('time').hidden=true;id('finishKeyField').hidden=true;
+  message('Restart accepted. Rejoin your home Wi-Fi, then open one of the addresses below.');
+ }catch(err){
+  finishing=false;id('finish').disabled=false;
+  message((err instanceof TypeError || err.name==='TimeoutError')?'Restart could not be confirmed. Rejoin your home Wi-Fi and try the addresses below.':err.message,true);
+ }
+};
+id('form').onsubmit=async e=>{
+ e.preventDefault();id('go').disabled=true;
+ try{
+ const r=await fetch('/connect',{method:'POST',signal:AbortSignal.timeout?.(8000),headers:{'X-OG-Setup':'1'},body:new URLSearchParams({ssid:id('ssid').value,pass:id('pass').value,key:id('key').value})});
+ if(r.ok){submitted=true;message('Connecting to Wi-Fi…');return;}
+ message(r.status===403?'Incorrect device key.':r.status===409?'Setup is busy or about to expire.':r.status===400&&!existing?'Check the network and choose a 10–64 character printable ASCII key without spaces at either end.':'Check the network settings.',true);
+ }catch{message('Setup network unavailable.',true);}
+};state();networks();
+</script></html>)OG";

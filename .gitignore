@@ -1,0 +1,10 @@
+.pio/
+private/
+firmware/src/bench_pairing.h
+firmware/src/bench_monitor_pairing.h
+planning/
+.local/
+tools/prepare_bench.py
+__pycache__/
+*.bin
+*.flash
