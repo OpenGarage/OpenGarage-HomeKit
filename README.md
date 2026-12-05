@@ -18,10 +18,16 @@ To install: upload the HomeKit `.bin` from the stock firmware's update page, joi
 
 OpenGarage v2.0–v2.2 uses dry-contact control. On v2.3+, select **None (dry contact)**, **Security+ 1.0** or **Security+ 2.0** on OG's homepage. The firmware detects the board version but not the opener protocol.
 
-In Apple Home, OG appears as a garage door opener, with an optional **Parking Space** vehicle sensor and, on Security+ openers, **Opener Light** and **Remote Lock**. Other features are door control and status from OG's own web page, distance-based vehicle sensing, a 100-event door log, stock-style buzzer warnings and startup sounds, audible IP reporting, and Wi-Fi and factory reset gestures. Remote access, automations and notifications in Apple Home need an Apple home hub (HomePod or Apple TV).
+In Apple Home, OG appears as a garage door opener, with an optional **Parking Space** vehicle sensor and, on Security+ openers, **Opener Light** and **Remote Lock**. Other features are door control and status from OG's own web page, distance-based vehicle sensing, a 100-event door log, stock-style buzzer warnings and startup sounds, audible IP reporting, and Wi-Fi and factory reset gestures. For home automations or to control OG and receive door alerts away from home, set up a HomePod or compatible Apple TV as your home hub.
 
 Keep the opener's original controls and safety devices working. OG is not an emergency stop.
 
+## Alternative Firmware
+
+The [OpenGarage stock firmware](https://github.com/OpenGarage/OpenGarage-Firmware) supports standalone operation through its built-in web interface or the OpenGarage app.
+
+The [OpenGarage-ESPHome](https://github.com/OpenGarage/OpenGarage-ESPHome) firmware provides native support for Home Assistant.
+
 ## Source and License
 
-Licensing for this project's own code will be published with the first release. The firmware links third-party components under their own licenses, including garagelib (GPL-3.0), the Arduino-HomeKit-ESP8266 library (MIT) and its bundled wolfCrypt (GPL-2.0-or-later). See [Building and Contributing](docs/development.md#third-party-components).
+OpenGarage's original code is licensed under the GNU General Public License, version 3 or later (SPDX: `GPL-3.0-or-later`). See [LICENSE](LICENSE) for the license text and [VENDOR.md](VENDOR.md) for third-party components and their terms.

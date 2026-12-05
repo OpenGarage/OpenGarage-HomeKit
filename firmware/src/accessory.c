@@ -70,7 +70,7 @@ void set_accessory_name(const char *name) {
     snprintf(firmwareName,sizeof(firmwareName),"%s",name);
 }
 const char *networkDefaultHostname(void) { return firmwareName; }
-void configure_services(bool parking,bool bus,const char *serial) {
+void configure_services(bool parking,bool bus,const char *serial, uint16_t number) {
     homekit_service_t **list=accessories[0]->services;
     list[0]->characteristics[0]->value.string_value=firmwareName;
     list[0]->characteristics[2]->value.string_value=(char*)serial;
@@ -82,7 +82,7 @@ void configure_services(bool parking,bool bus,const char *serial) {
     if (parking) list[next++]=occ;
     if (bus) { list[next++]=light; list[next++]=lock; }
     list[next]=NULL;
-    config.config_number=10+(parking?1:0)+(bus?6:0);
+    config.config_number=number;
     occupancy.value.is_null=lamp.value.is_null=remoteLock.value.is_null=true;
 }
 #else

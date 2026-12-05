@@ -2,7 +2,8 @@
 static bool boardBusy();
 #include "manual_update.h"
 #include "bench_health.h"
-extern "C" void configure_services(bool parking,bool bus,const char *serial);
+#include "hap_configuration.h"
+extern "C" void configure_services(bool parking,bool bus,const char *serial, uint16_t number);
 static bool boardBusy() {
     return phase!=ControlPhase::Idle || opener.command_pending() || accessoryCommandBusy();
 }
@@ -78,7 +79,9 @@ static void beginBoard() {
     snprintf(uniqueName,sizeof(uniqueName),"OpenGarage-%06X",ESP.getChipId());
     const char *name=networkDefaultHostname();
     const char *serial=!strcmp(name,"OG-Bench") ? "OG-SIM-01" : !strcmp(name,"OG-Bus-Bench") ? "OG-MON-02" : uniqueName;
-    configure_services(sensorPage::parkingEnabled(), runningMode!=OpenerMode::Relay, serial);
+    const bool parking = sensorPage::parkingEnabled();
+    const bool bus = runningMode != OpenerMode::Relay;
+    configure_services(parking, bus, serial, hapConfiguration::number(parking, bus));
     sensorPage::beginSensing();
     manualUpdate::routes();
     auto &web=stationWeb::web;

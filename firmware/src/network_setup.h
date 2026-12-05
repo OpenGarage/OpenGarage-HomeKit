@@ -81,7 +81,7 @@ static bool finishFactoryReset() {
     const char *const ownedFiles[] = {
         slots[0], slots[1], sensorPage::slots[0], sensorPage::slots[1],
 #ifdef OG_UNIFIED
-        "/hk-crashes",
+        "/hk-crashes", "/hk-config-num",
 #endif
         doorHistory::path, pairingSetup::path, pairingSetup::temp, setupFlag
     };

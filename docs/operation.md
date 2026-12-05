@@ -25,6 +25,10 @@ Hardware detection doesn't detect the opener's protocol. Apple Home keeps OG's e
 
 Apple Home has no label for a stopped door: it shows a partly open door as **Open**, and some devices show **Opening** in the expanded control. OG's homepage, and third-party HomeKit apps such as Eve, show **Stopped**. See [Known Issues](known-issues.md).
 
+### Door Notifications
+
+On each iPhone or iPad that should receive door alerts, open the garage door's settings in Home and enable **Status and Notifications → Activity Notifications**. For alerts on every open and close, set **Time** to **Any** and **People** to **Off**. See [Apple's notification guide](https://support.apple.com/en-us/105042).
+
 ## Door Actions
 
 Apple Home and OG's homepage request a direction: Open or Close.
@@ -52,7 +56,7 @@ On dry contact, the distance sensor decides whether the door is Open or Closed. 
 
 - **Sensor mounting:** Ceiling or Side. Vehicle sensing needs a ceiling mount.
 - **Door threshold:** distances at or below it mean the door is open (ceiling mount).
-- **Vehicle threshold:** with the door closed, distances at or below it mean a vehicle is present.
+- **Vehicle threshold:** distances at or below it mean a vehicle is present. Security+ updates occupancy at any door position. Dry-contact mode updates it while the door is closed and keeps the last known result while open.
 - **Show vehicle occupancy in Home** adds or removes the Parking Space sensor; changing it restarts OG.
 
 Under **Options → Advanced → Sensor filter**:
@@ -60,7 +64,7 @@ Under **Options → Advanced → Sensor filter**:
 - **Consensus** (the strict filter) needs five of the last seven echoes to agree within the **Consensus margin**. The last distance is kept for up to 10 seconds after the last agreeing echo.
 - **Median** (the lenient filter) uses the middle of the recent echoes and keeps the last distance for up to 60 seconds without a valid echo. Try it if Consensus often shows the distance as unavailable.
 
-The homepage shows how old a held distance is. After the hold time, the distance shows **Unavailable** and the vehicle **Unknown**. Dry-contact door control always needs seven consecutive fresh echoes within the last 1.5 seconds, whatever the filter.
+The homepage shows how old a held distance is. After the hold time, the distance shows **Unavailable** and the vehicle **Unknown**. For a directional dry-contact command, OG needs seven consecutive valid, on-time echoes that pass the selected filter. The resulting door reading expires after 1.5 seconds.
 
 ## Log and Diagnostics
 
