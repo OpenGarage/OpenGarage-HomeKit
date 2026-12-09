@@ -385,7 +385,7 @@ static void beginWeb() {
                    reinterpret_cast<PGM_P>(settingsPage), sizeof(settingsPage));
     });
     web.on("/readings", HTTP_GET, [] {
-        char body[416];
+        char body[440];
         static const char *const names[]={"\"Open\"","\"Closed\"","\"Opening\"","\"Closing\"","\"Stopped\""};
         const bool known=!current.value.is_null && current.value.uint8_value<5;
         bool valid=hasDoorSample;
@@ -412,8 +412,8 @@ static void beginWeb() {
         const bool auxKnown = auxiliary::known();
         const char *panel = isSec1() ? sec1.get_panel_description() : nullptr;
         const int extra = snprintf_P(body + tail, sizeof(body) - tail,
-            PSTR(",\"stamp\":\"%08lx\",\"busy\":%s,\"light\":%s,\"lock\":%s%s%s%s}"),
-            (unsigned long)controlStamp(), boardBusy() ? "true" : "false",
+            PSTR(",\"stamp\":\"%08lx\",\"busy\":%s,\"toggleReady\":%s,\"light\":%s,\"lock\":%s%s%s%s}"),
+            (unsigned long)controlStamp(), boardBusy() ? "true" : "false", toggleAvailable() ? "true" : "false",
             auxKnown ? (auxiliary::value(false) ? "true" : "false") : "null",
             auxKnown ? (auxiliary::value(true) ? "true" : "false") : "null",
             panel ? ",\"panelStatus\":\"" : "", panel ? panel : "", panel ? "\"" : "");

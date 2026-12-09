@@ -149,10 +149,10 @@ void setup() {
 void loop() {
 #ifdef OG_WIFI_SETUP
 #ifdef OG_UNIFIED
+    manualUpdate::tick();
     if (!networkSetup::setupMode) {
         og_crash::loop_start(micros64()/1000000);
         benchHealth::sample();
-        manualUpdate::tick();
         sensorPage::sampleDoor();
         og_crash::mark(og_crash::STAGE_SECPLUS);
         monitorBus();

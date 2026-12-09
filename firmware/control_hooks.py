@@ -70,6 +70,15 @@ extern "C" int og_aux_write(bool,double);""")
             h_value = HOMEKIT_BOOL_CPP(value);""")
 
 
+    # The ESP8266 server can return a queued client whose peer already closed.
+    # status() handles a missing TCP control block, but keepAlive() requires one.
+    replace_once(hap, "wifiClient = new WiFiClient(server->wifi_server->available());",
+                 """wifiClient = new WiFiClient(server->wifi_server->available());
+        if (!wifiClient || wifiClient->status() != ESTABLISHED) {
+            delete wifiClient;
+            return NULL;
+        }""")
+
     # A response and its event serializer can both retain the client until
     # control returns to the main loop. Only that loop may free the client.
     replace_once(hap, "\t\tcontext->disconnect = true;\n\t\thomekit_server_close_client(context->server, context);",

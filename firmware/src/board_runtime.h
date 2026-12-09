@@ -35,6 +35,8 @@ static void handleWebControl() {
     int result;
     if (action == "open" || action == "close") {
         result = og_bench_target(action == "close");
+    } else if (action == "toggle") {
+        result = requestWebToggle();
     } else if (action == "light-on" || action == "light-off") {
         result = og_aux_write(false, action == "light-on");
     } else if (action == "lock-on" || action == "lock-off") {
@@ -55,7 +57,7 @@ static void handleWebControl() {
         web.send(409, F("text/plain"), F("Close refused. Obstruction status is unknown."));
     else web.send(409, F("text/plain"), F("Controller busy or action unavailable in the current state."));
 }
-static void beginBoard() {
+static void detectBoardMode() {
     uint32_t h[4];
     const bool legacyBus=ESP.flashRead(counterSector,h,sizeof(h)) && h[0]==counterMagic && h[2]==~h[1] && h[3]==ESP.getChipId();
     const uint16_t mode=sensorPage::settings.openerMode;
@@ -63,7 +65,10 @@ static void beginBoard() {
     pinMode(10, INPUT_PULLUP);
     hasBusReceiver = digitalRead(10) == LOW;
     if (!hasBusReceiver) runningMode = OpenerMode::Relay;
-    if (mode>2) {
+}
+static void beginBoard() {
+    detectBoardMode();
+    if (sensorPage::settings.openerMode>2) {
         auto migrated=sensorPage::settings;
         migrated.openerMode=unsigned(runningMode);
         if (!sensorPage::saveSettings(migrated)) return;

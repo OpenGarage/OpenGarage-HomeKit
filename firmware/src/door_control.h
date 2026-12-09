@@ -3,7 +3,7 @@
 
 static og_audio::Warning<buttonAudio::Buzzer> warning(buttonAudio::buzzer);
 
-enum class ControlPhase { Idle, Warning, Ready, Queued, Confirm, LocalReady, LocalQueued };
+enum class ControlPhase { Idle, Warning, Ready, Queued, Confirm, ToggleWarning, LocalReady, LocalQueued };
 static ControlPhase phase = ControlPhase::Idle;
 static uint8_t requested;
 static SecPlusCommon::DoorStatus localOrigin, requestedOrigin;
@@ -30,8 +30,38 @@ static bool atOrigin() {
 #endif
         ;
 }
+#ifdef OG_UNIFIED
+static bool webToggle;
+static bool toggleAvailable() {
+    if (phase!=ControlPhase::Idle && !(phase==ControlPhase::Confirm && runningMode==OpenerMode::Relay)) return false;
+    if (stationWeb::restartPending || maintenanceBusy() || accessoryCommandBusy() || opener.command_pending() ||
+        (pulsed && millis()-lastPulse<1000) || !counterHealthy) return false;
+    if (runningMode==OpenerMode::Relay) return true;
+    return freshForAction() && opener.get_door_state()!=SecPlusCommon::DoorStatus::UNKNOWN &&
+           (opener.get_door_state()==SecPlusCommon::DoorStatus::CLOSED ||
+            (opener.obstructionKnown() && !opener.get_obstruction_state()));
+}
+static int requestWebToggle() {
+    using State=SecPlusCommon::DoorStatus;
+    if (!toggleAvailable()) return HAPStatus_ResourceBusy;
+    localOrigin=opener.get_door_state();
+    const bool moving=runningMode!=OpenerMode::Relay && (localOrigin==State::OPENING || localOrigin==State::CLOSING);
+    webToggle=true;
+    acceptedAt=millis(); dueAt=acceptedAt+(moving ? 0 : 5000);
+    if (!moving) { buttonAudio::cancel(); warning.start(acceptedAt,5000); }
+    phase=moving ? ControlPhase::LocalReady : ControlPhase::ToggleWarning;
+    return HAPStatus_Success;
+}
+#endif
 static bool localOriginValid() {
     using State = SecPlusCommon::DoorStatus;
+#ifdef OG_UNIFIED
+    if (webToggle) {
+        if (WiFi.status()!=WL_CONNECTED) return false;
+        if (runningMode==OpenerMode::Relay) return counterHealthy;
+        if (localOrigin!=State::CLOSED && !opener.obstructionKnown()) return false;
+    }
+#endif
     return freshForAction() && localOrigin != State::UNKNOWN && opener.get_door_state() == localOrigin &&
            (localOrigin == State::CLOSED || !opener.get_obstruction_state());
 }
@@ -43,13 +73,20 @@ static void localToggle() {
     phase = ControlPhase::LocalReady;
 }
 static void finishRequest(const char *reason) {
+#ifdef OG_UNIFIED
+    webToggle=false;
+#endif
     warning.cancel();
     Serial.printf("CONTROL %s age=%u\n", reason, millis() - acceptedAt);
     phase = ControlPhase::Idle;
 }
 extern "C" bool og_bench_allows_press(uint32_t now) {
-    if (phase == ControlPhase::LocalQueued) return localOriginValid() && uint32_t(now - dueAt) < 2000;
-    return phase == ControlPhase::Queued && atOrigin() && uint32_t(now - dueAt) < 2000;
+    const bool allowed=uint32_t(now-dueAt)<2000 &&
+        ((phase==ControlPhase::LocalQueued && localOriginValid()) || (phase==ControlPhase::Queued && atOrigin()));
+#ifdef OG_UNIFIED
+    if (allowed) { lastPulse=now; pulsed=true; }
+#endif
+    return allowed;
 }
 extern "C" int og_bench_target(double value) {
     using State = SecPlusCommon::DoorStatus;
@@ -58,7 +95,7 @@ extern "C" int og_bench_target(double value) {
 #endif
     if (value != 0 && value != 1) return HAPStatus_InvalidValue;
     if (!freshForAction()) return HAPStatus_NoAccessoryConnection;
-    if (phase == ControlPhase::LocalReady || phase == ControlPhase::LocalQueued) return HAPStatus_ResourceBusy;
+    if (phase == ControlPhase::ToggleWarning || phase == ControlPhase::LocalReady || phase == ControlPhase::LocalQueued) return HAPStatus_ResourceBusy;
     if (phase != ControlPhase::Idle) return requested == value ? HAPStatus_Success : HAPStatus_ResourceBusy;
     const State state = opener.get_door_state();
     if (value == 0 && (state == State::OPEN || state == State::OPENING)) return HAPStatus_Success;
@@ -80,6 +117,11 @@ extern "C" int og_bench_target(double value) {
 static void serviceControl() {
     if (phase == ControlPhase::Idle) return;
     const uint32_t now = millis();
+    if (phase == ControlPhase::ToggleWarning) {
+        if (!localOriginValid() || int32_t(now-dueAt)>=2000) { finishRequest("toggle cancelled"); return; }
+        if (!warning.tick(now)) return;
+        phase=ControlPhase::LocalReady;
+    }
     if (phase == ControlPhase::LocalQueued) {
         if (!opener.command_pending()) {
             opener.request_status();

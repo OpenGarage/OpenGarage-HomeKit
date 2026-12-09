@@ -12,6 +12,8 @@
 
 #ifdef OG_UNIFIED
 #include "pairing_partition.h"
+#include "recovery_page.h"
+namespace manualUpdate { static void routes(); static void cancel(); }
 extern "C" void set_accessory_name(const char *name);
 static void chooseAccessoryName(bool mounted) {
     char name[24];
@@ -35,6 +37,9 @@ static void chooseAccessoryName(bool mounted) {
     }
     set_accessory_name(name);
 }
+#endif
+#ifdef OG_UNIFIED
+static void detectBoardMode();
 #endif
 namespace networkSetup {
 constexpr uint32_t windowMs = 30UL * 60 * 1000;
@@ -126,6 +131,28 @@ static bool blankFilesystem() {
 static bool onAP() {
     return !expired && millis()-opened < windowMs && portal.client().localIP() == WiFi.softAPIP();
 }
+#ifdef OG_UNIFIED
+// Bind a first-use button press to the browser that requested it.
+static char recoveryTicket[33];
+static uint32_t recoveryRequested;
+static bool recoveryApproved, waitingSecondTap, setupRelay;
+static uint32_t firstTapAt;
+constexpr uint32_t doubleTapMs = 450;
+static bool recoveryPending() {
+    return recoveryTicket[0] && millis()-recoveryRequested < 60000;
+}
+static bool recoveryBusy() {
+    return testing || awaitingFinish || restartSoon || maintenanceBusy();
+}
+static void requestRecovery() {
+    if (!onAP() || active>=0 || !ready || portal.header("X-OG-Setup")!="1") { portal.send(403); return; }
+    if (recoveryBusy() || recoveryPending() || millis()-opened >= windowMs-60000) { portal.send(409); return; }
+    for (unsigned i=0;i<4;++i) snprintf(recoveryTicket+8*i,9,"%08lx",(unsigned long)RANDOM_REG32);
+    recoveryRequested=millis(); recoveryApproved=false; waitingSecondTap=false;
+    portal.sendHeader(F("Cache-Control"),F("no-store"));
+    portal.send(200,F("text/plain"),recoveryTicket);
+}
+#endif
 static void sendState() {
     if (!onAP()) { portal.send(403); return; }
     char body[224];
@@ -173,6 +200,10 @@ static void connectRequest() {
     const String key = portal.arg("key");
     if (active >= 0 && key != saved.key) { portal.send(403); return; }
     if (!ready) { portal.send(503); return; }
+#ifdef OG_UNIFIED
+    if (maintenanceBusy()) { portal.send(409); return; }
+    recoveryTicket[0]=0;
+#endif
     if (testing || awaitingFinish || restartSoon || millis()-opened >= windowMs-60000) { portal.send(409); return; }
     const String ssid = portal.arg("ssid"), pass = portal.arg("pass");
     if (!ssid.length() || ssid.length()>32 || pass.length()>64 || (active<0 && !validKey(key))) {
@@ -192,6 +223,13 @@ static void applyPhyMode() {
     WiFi.setPhyMode(sensorPage::settings.wifi11g ? WIFI_PHY_MODE_11G : WIFI_PHY_MODE_11N);
 }
 static void openWindow() {
+#ifdef OG_UNIFIED
+    recoveryTicket[0]=0;
+    waitingSecondTap=false;
+    detectBoardMode();
+    setupRelay=ready && runningMode==OpenerMode::Relay;
+    if (setupRelay) { digitalWrite(15,LOW); pinMode(15,OUTPUT); }
+#endif
     setupMode = true; expired = false; testing = restartSoon = false;
     result = ready ? "idle" : "storage";
     WiFi.mode(WIFI_AP_STA);
@@ -237,9 +275,20 @@ static void pairingRoutes() {
     });
 }
 static void routes() {
+#ifdef OG_UNIFIED
+    manualUpdate::routes();
+    portal.on("/recovery",HTTP_GET,[]{
+        if (!onAP()) { portal.send(403); return; }
+        portal.send_P(200,PSTR("text/html; charset=utf-8"),recoveryHtml);
+    });
+    portal.on("/recovery/request",HTTP_POST,requestRecovery);
+#endif
     portal.on("/dhcp",HTTP_POST,[]{
         if (!authorizedPairing()) { portal.send(403); return; }
         if (testing || restartSoon || awaitingFinish || millis()-opened >= windowMs-60000) { portal.send(409); return; }
+#ifdef OG_UNIFIED
+        if (maintenanceBusy()) { portal.send(409); return; }
+#endif
         auto next = sensorPage::settings;
         next.ipv4 = {};
         portal.send(sensorPage::saveSettings(next) ? 204 : 500);
@@ -350,6 +399,21 @@ static void loop(bool controlling = false) {
     const uint32_t now=millis();
     const auto gesture = readButton(now, restartSoon || stationWeb::restartPending || controlling ? 0 : 3);
 #ifdef OG_UNIFIED
+    if (setupMode && !restartSoon && !stationWeb::restartPending && !maintenanceBusy()) {
+        if (gesture==recoveryButton::Action::Tap) {
+            if (!expired && recoveryPending()) {
+                // During an explicit upload request, an incomplete double-click
+                // must never pulse the relay.
+                if (waitingSecondTap && now-firstTapAt<=doubleTapMs) {
+                    waitingSecondTap=false;
+                    recoveryApproved=true;
+                } else {
+                    firstTapAt=now;
+                    waitingSecondTap=true;
+                }
+            } else if (setupRelay && !digitalRead(15)) pulseRelay();
+        }
+    } else waitingSecondTap=false;
     if (gesture==recoveryButton::Action::Tap && !setupMode && runningMode==OpenerMode::Relay &&
         !maintenanceBusy() && !stationWeb::restartPending) {
         if (phase!=ControlPhase::Idle) finishRequest("local override");
@@ -372,6 +436,9 @@ static void loop(bool controlling = false) {
         else if (WiFi.status()==WL_CONNECTED) buttonAudio::report(WiFi.localIP(),now);
     }
     if (gesture == recoveryButton::Action::Factory && mounted) {
+#ifdef OG_UNIFIED
+        if (maintenanceBusy()) return;
+#endif
         if (markFactoryReset()) ESP.restart();
         return;
     }
@@ -394,6 +461,9 @@ static void loop(bool controlling = false) {
     if (expired) return;
     if (restartSoon && (now-completed>=2000 || now-opened>=windowMs)) ESP.restart();
     if (now-opened>=windowMs) {
+#ifdef OG_UNIFIED
+        manualUpdate::cancel();
+#endif
         awaitingFinish=false; testing=false; pending={}; expired=true; portal.stop(); dns.stop(); WiFi.mode(WIFI_OFF); return;
     }
     dns.processNextRequest(); portal.handleClient();

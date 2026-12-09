@@ -18,9 +18,16 @@ static void cancel() {
 static void tick() {
     if (active() && millis()-touched>30000) cancel();
 }
-static bool owner() { return networkSetup::authorizedPairing(); }
+static bool firstUseAP() {
+    return networkSetup::setupMode && networkSetup::ready && networkSetup::active<0 && networkSetup::onAP();
+}
+static bool canStart() {
+    if (!firstUseAP()) return networkSetup::authorizedPairing();
+    return networkSetup::recoveryPending() && networkSetup::recoveryApproved &&
+           stationWeb::web.header("X-OG-Setup")==networkSetup::recoveryTicket;
+}
 static bool session() {
-    return active() && owner() && stationWeb::web.hasArg("ticket") &&
+    return active() && (firstUseAP() || networkSetup::authorizedPairing()) && stationWeb::web.hasArg("ticket") &&
            stationWeb::web.arg("ticket")==ticket;
 }
 static bool validHeader(const uint8_t *p,size_t len) {
@@ -33,13 +40,16 @@ static void routes() {
     auto &web=stationWeb::web;
     web.on("/firmware/start",HTTP_POST,[]{
         auto &w=stationWeb::web;
-        if (!owner()) { w.send(403); return; }
+        if (!canStart()) { w.send(403); return; }
         if (active() || stationWeb::restartPending || boardBusy()) { w.send(409); return; }
+        if (networkSetup::setupMode && (networkSetup::recoveryBusy() ||
+            millis()-networkSetup::opened >= networkSetup::windowMs-60000)) { w.send(409); return; }
         String n=w.arg("size");
         const unsigned bytes=n.toInt();
         if (String(bytes)!=n || bytes<8192 || bytes>maxBytes || ESP.getFlashChipRealSize()!=4194304UL ||
             FS_PHYS_ADDR < 0xf1000UL + ((bytes+4096UL)&~4095UL)) { w.send(400); return; }
         if (!Update.begin(bytes+1,U_FLASH)) { w.send(503); return; }
+        networkSetup::recoveryTicket[0]=0;
         size=bytes; received=0; firmwareCRC=UINT32_MAX; memset(fields,0,sizeof(fields)); touched=millis();
         for (unsigned i=0;i<4;++i) snprintf(ticket+8*i,9,"%08lx",(unsigned long)RANDOM_REG32);
         w.sendHeader(F("Cache-Control"),F("no-store")); w.send(200,F("text/plain"),ticket);

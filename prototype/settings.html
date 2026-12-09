@@ -13,7 +13,9 @@
 .live-readings div{display:block;padding:0}.live-readings dt,.live-readings dd{display:inline;text-align:left}.live-readings dt{color:#4b6070;margin-right:.3em}.live-readings dd{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 @media(max-width:540px){.live-readings dt,.live-readings dd{display:block}.live-readings dt{font-size:.875rem}}
 #controls{border-top:1px solid #cbd6df;margin-top:10px;padding-top:12px}
-#doorButton{display:flex;align-items:center;justify-content:center;width:100%;max-width:325px;margin:8px 0 6px;padding:.87em 20px;border:1px solid #2e5680;border-radius:.8em;background:#396b9e;color:white;font:bold 18px Helvetica,Arial,sans-serif;box-shadow:inset 0 1px 0 #ffffff4d,0 1px 3px #0003}
+.door-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;max-width:325px;margin:8px 0 6px}
+#toggleButton{border-radius:.8em;padding:0 16px;font-weight:600}
+#doorButton{display:flex;align-items:center;justify-content:center;min-width:0;padding:.87em 8px;border:1px solid #2e5680;border-radius:.8em;background:#396b9e;color:white;font:bold 18px Helvetica,Arial,sans-serif;box-shadow:inset 0 1px 0 #ffffff4d,0 1px 3px #0003}
 #doorButton svg{width:24px;height:24px;margin-right:9px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #doorButton[data-state=Closed]{border-color:#106432;background:#15803d}
 #doorButton[data-state=Open]{border-color:#9e2020;background:#c62828}
@@ -64,7 +66,8 @@ dialog{border:1px solid #879ca9;border-radius:8px}dialog p{margin-bottom:12px}
 <label class="flip"><input id="lockSwitch" type="checkbox" role="switch" aria-label="Remote Lock" disabled>
 <span class="track" aria-hidden="true"><span class="on">Lock On</span><span class="off">Lock Off</span></span><span class="handle"></span></label>
 </div>
-<button type="button" id="doorButton" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 10 12 3.5 21.5 10V20.5h-19z"/><path d="M6.5 20.5V12h11v8.5M6.5 15h11M6.5 18h11"/></svg><span id="doorActionLabel">Door unavailable</span></button>
+<div class="door-actions"><button type="button" id="doorButton" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 10 12 3.5 21.5 10V20.5h-19z"/><path d="M6.5 20.5V12h11v8.5M6.5 15h11M6.5 18h11"/></svg><span id="doorActionLabel">Door unavailable</span></button>
+<button type="button" id="toggleButton" disabled>Toggle</button></div>
 <output id="actionStatus" role="status"></output></div>
 <dialog id="doorDialog" aria-labelledby="doorPrompt"><p id="doorPrompt">Door stopped. Open or close it?</p>
 <button id="cancelDoor" type="button" autofocus>Cancel</button> <button id="confirmOpen" type="button">Open</button> <button id="confirmClose" type="button">Close</button></dialog>
@@ -199,10 +202,12 @@ function renderControls() {
   const busy = !sample?.stamp || sample.busy || Boolean(actionPending);
   const state = sample?.valid ? sample.door : null;
   const doorButton = el('doorButton');
+  el('toggleButton').disabled = !sample?.toggleReady || Boolean(actionPending &&
+    !(actionPending.name === 'door' && pollSequence > actionPending.after));
   doorButton.dataset.state = state || '';
   doorButton.disabled = busy || !(state === 'Closed' || state === 'Open' || (state === 'Stopped' && saved.mode === 's2'));
   el('doorActionLabel').textContent = ({Closed:'Open Door', Open:'Close Door', Opening:'Door Opening',
-    Closing:'Door Closing', Stopped:'Door Stopped'})[state] || 'Door unavailable';
+    Closing:'Door Closing', Stopped:'Door Stopped'})[state] || (sample ? 'Door unavailable' : 'Updating…');
   const dialog = el('doorDialog');
   if (dialog.open && (doorButton.disabled || dialog.dataset.origin !== state)) {
     dialog.close();
@@ -240,10 +245,10 @@ function checkAction(seq) {
   }
 }
 async function sendAction(name, value, origin) {
-  const button = el(name === 'door' ? 'doorButton' : name + 'Switch');
+  const button = el(name === 'toggle' ? 'toggleButton' : name === 'door' ? 'doorButton' : name + 'Switch');
   if (button.disabled || !sample?.stamp) return;
   const key = el('deviceKey').value;
-  const action = name === 'door' ? value : name + (value ? '-on' : '-off');
+  const action = name === 'toggle' ? 'toggle' : name === 'door' ? value : name + (value ? '-on' : '-off');
   actionPending = {name, value};
   renderControls();
   showKeyError('');
@@ -251,13 +256,13 @@ async function sendAction(name, value, origin) {
   let posted = false;
   try {
     let stamp = sample.stamp;
-    if (name === 'door') {
+    if (name === 'door' || name === 'toggle') {
       // The native confirmation pauses polling. Verify the original position
       // again before using a fresh command stamp.
       const status = await fetch('/readings', {cache:'no-store', signal:AbortSignal.timeout(2500)});
       if (!status.ok) throw Error('Could not verify the door state.');
       const reading = await status.json();
-      if (!reading.valid || !reading.stamp || reading.busy || reading.door !== origin)
+      if (!reading.stamp || (name === 'toggle' ? !reading.toggleReady || reading.door !== origin : !reading.valid || reading.busy || reading.door !== origin))
         throw Error('Door state changed. Check the reported state.');
       stamp = reading.stamp;
     }
@@ -276,6 +281,11 @@ async function sendAction(name, value, origin) {
     if (key === el('deviceKey').value) {
       try { localStorage.setItem('og_dkey', key); } catch {}
     }
+    if (name === 'toggle') {
+      actionPending=null; sample=undefined;
+      actionMessage('Toggle accepted. Check the reported door state.');
+      renderControls(); return;
+    }
     actionPending.after = pollSequence;
     actionPending.until = Date.now() + (saved.mode === 'none' ? 39000 : 15000);
     actionMessage('Waiting for opener confirmation…');
@@ -291,6 +301,10 @@ async function sendAction(name, value, origin) {
 for (const name of ['light','lock']) {
   el(name + 'Switch').onchange = event => sendAction(name, event.target.checked);
 }
+el('toggleButton').onclick = () => {
+  const origin = sample?.door;
+  if (confirm('Send a wall-button press to the opener?')) sendAction('toggle', null, origin);
+};
 el('doorButton').onclick = () => {
   const state = sample.door;
   const dialog = el('doorDialog');
