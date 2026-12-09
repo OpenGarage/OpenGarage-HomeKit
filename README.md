@@ -6,7 +6,7 @@ HomeKit firmware for OpenGarage (OG) that adds it directly to Apple Home over yo
 
 ## Start Here
 
-To install: upload the HomeKit `.bin` from OpenGarage's firmware's update page, join OG's setup Wi-Fi to choose your network and set a device key, select your opener type on OG's homepage, then add OG to Apple Home with the pairing code it shows. Pairing needs an iPhone or iPad.
+To install: upload the HomeKit `.bin` from OpenGarage's firmware update page, join OG's setup Wi-Fi to choose your network and set a device key, select your opener type on OG's homepage, then add OG to Apple Home with the pairing code it shows. Pairing needs an iPhone or iPad.
 
 - [Installation and Apple Home Pairing](docs/install.md)
 - [Controls and Settings](docs/operation.md)
