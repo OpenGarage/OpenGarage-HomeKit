@@ -8,14 +8,11 @@ You need an iPhone or iPad to add OG to Apple Home. A Mac can control OG once it
 
 ## Install
 
-1. Before switching, note your stock settings: opener type, mounting method and thresholds. They don't carry over. The HomeKit firmware leaves stock's settings in place for a return to stock.
-2. For published builds, download the HomeKit application `.bin` and SHA-256 checksum from **Assets** on the [release page](https://github.com/OpenGarage/OpenGarage-HomeKit/releases). Verify the download before uploading. On the stock homepage, open **Update Firmware → Manual Upload**. Enter the current stock device key, choose the HomeKit firmware `.bin`, upload it, and let OG restart. The stock one-click updater serves stock releases only.
-3. Join the **OG-HomeKit-XXXXXX** Wi-Fi network and open **http://192.168.4.1/**. The setup network is open for 30 minutes after it starts; work in a trusted location.
-4. Choose your 2.4 GHz home Wi-Fi network and enter its password. Under **Set device key**, choose a HomeKit device key of 10–64 printable characters, with no space at either end. Keep it private: it protects OG's homepage settings, firmware updates and the Apple pairing code.
-5. After the connection test, **note the displayed IP address and hostname**, then select **Finish WiFi Setup**. OG restarts on your home Wi-Fi.
-6. Rejoin your home network and open OG at the address you noted. If you can't find it, use the [audible IP report](recovery.md#physical-button) or your router's client list.
-
-Updating the HomeKit firmware later, or returning from stock with the HomeKit settings intact, skips setup: OG rejoins its saved network and keeps its device key and Apple pairing.
+1. Download the HomeKit firmware (`.bin` file) from **Assets** on the [release page](https://github.com/OpenGarage/OpenGarage-HomeKit/releases). The SHA-256 checksum is also available to verify the download. On the stock firmware homepage, open **Update Firmware → Manual Upload**. Enter the current device key, choose the HomeKit firmware `.bin`, upload it, and let OG restart.
+2. Join the **OG-HomeKit-XXXXXX** Wi-Fi network and open **http://192.168.4.1/**. The setup network is open for 30 minutes after it starts; work in a trusted location.
+3. Choose your 2.4 GHz home Wi-Fi network and enter its password. Under **Set device key**, set a device key of 10–64 printable characters, with no space at either end. Keep it private: it protects OG's homepage settings, firmware updates and the Apple pairing code.
+4. After it joins your home Wi-Fi, **note the displayed IP address and hostname**, then tap **Finish WiFi Setup**. OG restarts to complete the setup.
+5. Rejoin your home network and open OG's homepage at the address (using either IP or hostname) you noted. If you can't find it, use the [audible IP report](recovery.md#physical-button) or your router's client list.
 
 ## Configure
 
@@ -28,10 +25,10 @@ See [Controls and Settings](operation.md) for what each setting does.
 
 ## Add to Apple Home
 
-1. On OG's homepage, enter the device key and select **Options → Advanced → Add to Apple Home**. OG shows a QR code and an 8-digit pairing code.
+1. On OG's homepage, enter the device key and select **Options → Advanced → Add to Apple Home**. A QR code is displayed, alongside an 8-digit pairing code.
 2. In the Home app on your iPhone or iPad, tap **Add Accessory** and scan the QR code from another screen, or enter the pairing code manually.
 3. Home may warn that the accessory is uncertified. Choose **Add Anyway** and let pairing finish. Home lists OG as **OpenGarage-XXXXXX**; you can rename it in Home.
-4. With the doorway clear and in view, try one open and one close from Home. Check that Home and OG's homepage both reach the observed position.
+4. Once added, try one open and one close from Home. Check that Home and OG's homepage both reach the observed position.
 
 The pairing code is shown only while OG is unpaired. To move OG to a different Apple home, see [Updates and Recovery](recovery.md#apple-home-pairing).
 
