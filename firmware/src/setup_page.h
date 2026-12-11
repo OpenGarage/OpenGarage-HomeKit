@@ -1,7 +1,7 @@
 #pragma once
 static const char setupHtml[] PROGMEM = R"OG(<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OpenGarage Wi-Fi setup</title><style>[hidden]{display:none!important}*{box-sizing:border-box}body{margin:24px auto;padding:0 16px;max-width:440px;font:16px/1.45 system-ui;color:#182b3b}h1{font-size:1.6rem}label{display:block;margin-top:12px}input,button{font:inherit;padding:10px;border:1px solid #879ca9;border-radius:6px}#keyHint{display:block;font-style:italic}input{width:100%}button{margin-top:18px;background:#126696;color:white}button:disabled{opacity:.55}.error{color:#ae2025}</style>
-<h1>OpenGarage Wi-Fi setup</h1><p id="time"></p><form id="form"><label>Wi-Fi network<input id="ssid" list="nets" required maxlength="32"></label><datalist id="nets"></datalist><label>Wi-Fi password<input type="password" id="pass" autocomplete="off"></label><label><span id="label">Device key</span><small id="keyHint" hidden>Use 10–64 printable ASCII characters.</small><input type="password" id="key" aria-describedby="keyHint" required></label><button type="button" id="dhcp" hidden>Restore DHCP</button><button id="go" disabled>Connect</button></form>
+<title>OpenGarage Wi-Fi setup</title><style>[hidden]{display:none!important}*{box-sizing:border-box}body{margin:24px auto;padding:0 16px;max-width:440px;font:16px/1.45 system-ui;color:#182b3b}h1{font-size:1.6rem}label{display:block;margin-top:12px}input,button,select{font:inherit;padding:10px;border:1px solid #879ca9;border-radius:6px}#keyHint{display:block;font-style:italic}input,select{width:100%}.row{display:flex;gap:8px}.row select{flex:1}.row button{margin:0;width:48px;padding:0;font-size:22px}small{display:block;color:#4b6170}button{margin-top:18px;background:#126696;color:white}button:disabled{opacity:.55}.error{color:#ae2025}</style>
+<h1>OpenGarage Wi-Fi setup</h1><p id="time"></p><form id="form"><label for="nets">Wi-Fi network</label><div class="row"><select id="nets"><option value="">Scanning for networks…</option><option value="manual">Enter manually</option></select><button type="button" id="rescan" title="Refresh" aria-label="Refresh">&#x21BB;</button></div><small id="netStatus">Detected networks: scanning…</small><label id="manualField" hidden>Network name (SSID)<input id="ssid" maxlength="32" autocomplete="off"></label><label>Wi-Fi password<input type="password" id="pass" autocomplete="off"></label><label><span id="label">Device key</span><small id="keyHint" hidden>Use 10–64 printable ASCII characters.</small><input type="password" id="key" aria-describedby="keyHint" required></label><button type="button" id="dhcp" hidden>Restore DHCP</button><button id="go" disabled>Connect</button></form>
 )OG"
 #ifdef OG_UNIFIED
 R"OG(<p id="recoveryLink"><a href="/recovery">Firmware recovery</a></p>)OG"
@@ -53,10 +53,34 @@ async function state(){
  }catch{if(finishing || finished)return;id('finish').disabled=true;id('go').disabled=true;if(++misses>=3)message('Waiting for the controller’s setup page. Stay connected to the OG-HomeKit Wi-Fi network.');}
  finally{if(!finished)setTimeout(state,1000);}
 }
-async function networks(){try{
- const r=await fetch('/networks');if(r.status===202){setTimeout(networks,1000);return;}if(!r.ok)return;
- for(const name of new Set((await r.text()).split('\n').filter(Boolean))){const o=document.createElement('option');o.value=name;id('nets').append(o);}
-}catch{}}
+let netNames=[],scanning=false;
+function chosenSsid(){const v=id('nets').value;return v==='manual'?id('ssid').value:v.startsWith('ap')?netNames[+v.slice(2)]||'':'';}
+function quality(r){return r>-50?'excellent':r>-60?'good':r>-70?'fair':'poor';}
+function showNetworks(text){
+ const best=new Map();
+ for(const line of text.split('\n')){const [name,rssi]=line.split('\t');const r=+rssi;if(name&&Number.isFinite(r)&&!(best.get(name)>=r))best.set(name,r);}
+ const list=id('nets'),previous=list.value==='manual'?'manual':chosenSsid(),sorted=[...best].sort((a,b)=>b[1]-a[1]);
+ netNames=sorted.map(([n])=>n);list.textContent='';
+ list.add(new Option(sorted.length?'Select a network':'No networks found',''));
+ sorted.forEach(([n,r],i)=>list.add(new Option(n+' ('+r+'dBm, '+quality(r)+')','ap'+i)));
+ list.add(new Option('Enter manually','manual'));
+ const k=previous==='manual'?'manual':previous?netNames.indexOf(previous):-1;
+ list.value=k==='manual'?'manual':k>=0?'ap'+k:'';id('manualField').hidden=list.value!=='manual';
+ id('netStatus').textContent='Detected networks: '+(sorted.length||'none found');
+}
+async function networks(rescan,tries=0){
+ scanning=true;id('rescan').disabled=true;
+ try{
+  const r=await fetch('/networks'+(rescan?'?rescan=1':''),{cache:'no-store',signal:AbortSignal.timeout?.(5000)});
+  if(r.status===202){id('netStatus').textContent='Scanning for networks…';setTimeout(()=>networks(false,tries),1000);return;}
+  if(r.status===409)id('netStatus').textContent='Wi-Fi connection attempt in progress. Try refreshing again shortly.';
+  else if(r.ok)showNetworks(await r.text());
+  else id('netStatus').textContent='Could not load the network list. Tap ↻ to try again.';
+ }catch{if(tries<5){setTimeout(()=>networks(false,tries+1),1500);return;}id('netStatus').textContent='Could not load the network list. Tap ↻ to try again.';}
+ scanning=false;id('rescan').disabled=false;
+}
+id('rescan').onclick=()=>networks(true);
+id('nets').onchange=()=>{const m=id('nets').value==='manual';id('manualField').hidden=!m;if(m)id('ssid').focus();};
 id('dhcp').onclick=async()=>{
  try{const r=await fetch('/dhcp',{method:'POST',headers:{'X-Device-Key':id('key').value}});
  message(r.ok?'DHCP restored. Connect to your Wi-Fi.':r.status===403?'Incorrect device key.':'Could not restore DHCP.',!r.ok);}
@@ -79,12 +103,15 @@ id('finish').onclick=async()=>{
  }
 };
 id('form').onsubmit=async e=>{
- e.preventDefault();id('go').disabled=true;submitted=true;message('Connecting to Wi-Fi…');
+ e.preventDefault();
+ if(!chosenSsid()){message('Select a Wi-Fi network or enter one manually.',true);return;}
+ if(scanning){message('Scanning for networks. Try again in a few seconds.',true);return;}
+ id('go').disabled=true;submitted=true;message('Connecting to Wi-Fi…');
  try{
- const r=await fetch('/connect',{method:'POST',signal:AbortSignal.timeout?.(8000),headers:{'X-OG-Setup':'1'},body:new URLSearchParams({ssid:id('ssid').value,pass:id('pass').value,key:id('key').value})});
+ const r=await fetch('/connect',{method:'POST',signal:AbortSignal.timeout?.(8000),headers:{'X-OG-Setup':'1'},body:new URLSearchParams({ssid:chosenSsid(),pass:id('pass').value,key:id('key').value})});
  if(r.ok)return;
  submitted=false;
- message(r.status===403?'Incorrect device key.':r.status===409?'Setup is busy or about to expire.':r.status===400&&!existing?'Check the network and choose a 10–64 character printable ASCII key without spaces at either end.':'Check the network settings.',true);
+ message(r.status===403?'Incorrect device key.':r.status===429?'Scanning for networks. Try again in a few seconds.':r.status===409?'Setup is busy or about to expire.':r.status===400&&!existing?'Check the network and choose a 10–64 character printable ASCII key without spaces at either end.':'Check the network settings.',true);
  }catch{message('Waiting for the controller to confirm the connection. Stay on the OG-HomeKit Wi-Fi network.');}
 };state();networks();
 </script></html>)OG";

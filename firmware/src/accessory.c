@@ -43,7 +43,7 @@ static homekit_accessory_t *accessories[] = {
                 HOMEKIT_CHARACTERISTIC(MANUFACTURER, "OpenGarage"),
                 HOMEKIT_CHARACTERISTIC(SERIAL_NUMBER, BENCH_SERIAL),
                 HOMEKIT_CHARACTERISTIC(MODEL, BENCH_MODEL),
-                HOMEKIT_CHARACTERISTIC(FIRMWARE_REVISION, "0.1"),
+                HOMEKIT_CHARACTERISTIC(FIRMWARE_REVISION, "0.1.1"),
                 HOMEKIT_CHARACTERISTIC(IDENTIFY, identify), NULL}),
             HOMEKIT_SERVICE(GARAGE_DOOR_OPENER, .primary=true, .characteristics=(homekit_characteristic_t*[]){
                 &current, &target, &obstruction, NULL}),

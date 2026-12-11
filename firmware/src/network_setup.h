@@ -6,6 +6,7 @@
 #include "pairing_ui.h"
 #include <stddef.h>
 #include "station_network.h"
+#include "status_led.h"
 #ifdef OG_SENSOR_PAGE
 #include <Ticker.h>
 #endif
@@ -205,6 +206,7 @@ static void connectRequest() {
     recoveryTicket[0]=0;
 #endif
     if (testing || awaitingFinish || restartSoon || millis()-opened >= windowMs-60000) { portal.send(409); return; }
+    if (WiFi.scanComplete() == WIFI_SCAN_RUNNING) { portal.send(429); return; }  // wait for the network scan
     const String ssid = portal.arg("ssid"), pass = portal.arg("pass");
     if (!ssid.length() || ssid.length()>32 || pass.length()>64 || (active<0 && !validKey(key))) {
         portal.send(400); return;
@@ -316,15 +318,24 @@ static void routes() {
         portal.send_P(200,PSTR("text/html; charset=utf-8"),setupHtml);
     });
     portal.on("/state",HTTP_GET,sendState);
+    // One "SSID<TAB>RSSI" line per network. ?rescan=1 starts a new scan; 202 while it runs.
     portal.on("/networks",HTTP_GET,[] {
         if (!onAP()) { portal.send(403); return; }
-        String body;
-        const int n=WiFi.scanComplete();
+        int n=WiFi.scanComplete();
+        if (portal.hasArg("rescan") && n != WIFI_SCAN_RUNNING) {
+            // A scan disconnects a station that is still joining: never overlap a connection attempt.
+            if (testing || awaitingFinish || restartSoon) { portal.send(409); return; }
+            n = WiFi.scanNetworks(true);
+        }
         if (n == WIFI_SCAN_RUNNING) { portal.send(202); return; }
+        if (n < 0) { portal.send(503); return; }  // scan failed: keep the page's current list
+        String body;
         for(int i=0;i<n;i++) {
             const String ssid=WiFi.SSID(i);
-            if (ssid.indexOf('\n')<0 && ssid.indexOf('\r')<0) body += ssid+"\n";
+            if (ssid.length() && ssid.indexOf('\n')<0 && ssid.indexOf('\r')<0 && ssid.indexOf('\t')<0)
+                body += ssid+"\t"+String(WiFi.RSSI(i))+"\n";
         }
+        portal.sendHeader(F("Cache-Control"),F("no-store"));
         portal.send(200,F("text/plain"),body);
     });
     portal.on("/connect",HTTP_POST,connectRequest);
@@ -338,6 +349,7 @@ static void begin() {
     digitalWrite(relayPin,LOW);
     pinMode(relayPin,OUTPUT);
 #endif
+    statusLed::begin();
     WiFi.persistent(false);
     SPIFFSConfig cfg; cfg.setAutoFormat(false); SPIFFS.setConfig(cfg);
     mounted=SPIFFS.begin();
@@ -398,6 +410,14 @@ static void begin() {
 static void loop(bool controlling = false) {
     const uint32_t now=millis();
     const auto gesture = readButton(now, restartSoon || stationWeb::restartPending || controlling ? 0 : 3);
+    // Stock's cues: held past the Wi-Fi reset mark, steady on; past the factory reset mark, off.
+    // Setup: fast blink, slow while joining a network, 2 s once the window expires.
+    // Station: slow until connected, then off.
+    const uint8_t held = button.stage();
+    if (held >= 2) statusLed::show(now, 0, held == 2);
+    else if (setupMode) statusLed::show(now, expired ? statusLed::expiredMs :
+        testing || awaitingFinish || restartSoon ? statusLed::slowMs : statusLed::fastMs);
+    else statusLed::show(now, WiFi.status()==WL_CONNECTED && WiFi.localIP().isSet() ? 0 : statusLed::slowMs);
 #ifdef OG_UNIFIED
     if (setupMode && !restartSoon && !stationWeb::restartPending && !maintenanceBusy()) {
         if (gesture==recoveryButton::Action::Tap) {

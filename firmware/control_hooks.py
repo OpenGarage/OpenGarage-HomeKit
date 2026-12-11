@@ -11,6 +11,32 @@ def replace_once(path, before, after):
         raise RuntimeError(f"Unexpected pinned source: {path}")
     path.write_text(text.replace(before, after))
 
+def apply_patch(root, patch):
+    """Apply each hunk of a unified diff exactly once; an already applied hunk is skipped.
+    Any other mismatch with the pinned source fails the build."""
+    path, hunk = None, None
+    def finish():
+        if hunk is None: return
+        old = "".join(l[1:] for l in hunk if l[0] in " -")
+        new = "".join(l[1:] for l in hunk if l[0] in " +")
+        replace_once(path, old, new)
+    for line in patch.read_text().splitlines(keepends=True):
+        if line.startswith("--- a/"):
+            finish(); hunk = None
+        elif line.startswith("+++ b/"):
+            path = root / line[6:].strip()
+        elif line.startswith("@@"):
+            finish(); hunk = []
+        elif hunk is not None and line[:1] in (" ", "+", "-"):
+            hunk.append(line)
+        elif hunk is not None and line.strip() == "":
+            hunk.append(" " + line)
+    finish()
+
+# Upstream security fixes for the pinned HomeKit library; see patches/*.patch.
+for patch in sorted((Path(env.subst("$PROJECT_DIR")) / "patches").glob("hap-*.patch")):
+    apply_patch(libs / "HomeKit-ESP8266", patch)
+
 hap = libs / "HomeKit-ESP8266/src/arduino_homekit_server.cpp"
 # The experimental hook adds two more declarations before the function.
 # Recognize the existing declaration even after those insertions.

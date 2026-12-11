@@ -8,6 +8,8 @@ Keep your OG's device key private. Updates need a running and reachable OG; if O
 2. Choose a verified firmware (`.bin` file), either a newer HomeKit firmware or stock OpenGarage firmware, at most 956 KiB.
 3. Select **Update firmware** and wait for OG to restart. OG checks the file's length and checksum before installing it. The checksum detects a damaged file.
 
+<p align="center"><img src="images/firmware-update.jpg" alt="Firmware tab on the OpenGarage HomeKit homepage with the firmware file picker and Update firmware button" width="320"></p>
+
 Updating the HomeKit firmware keeps its Wi-Fi, device key, settings, log and Apple pairing.
 
 ## Physical Button
